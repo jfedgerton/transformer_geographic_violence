@@ -78,6 +78,7 @@ eval|eval_rand)     # was launch_fullsrc_eval.sbatch (eval) and launch_fullsrc_e
   fi
   test -f data_intermediate/seen_tokens_fullsrc_loro_${RG}.json || { echo "missing full-source seen tokens for ${RG}"; exit 1; }
   if [ $RND = 0 ]; then OUTF=outputs/eval_region_${EVAL_TAG}.csv; else OUTF=outputs/eval_region_${EVAL_TAG}_rand.csv; fi
+  if [ "${MS_FIX:-0}" = 1 ]; then OUTF=${OUTF%.csv}_msfix.csv; fi   # 2026-12-19: corrected months_since test
   test ! -e $OUTF || { echo "output exists, refusing to overwrite"; exit 1; }
   md5sum $P/transfer_eval_region_fullpreds.py $P/vocab_remap.py
   if [ $RND = 0 ]; then echo "[cfg] TAG=${EVAL_TAG} REGION=${RG} SIZE=${SIZE} SEED=${SD}"

@@ -200,6 +200,37 @@ panel = panel.merge(tgt, on=["grid_id", "year_month"], how="left")
 panel["fat_now"] = panel["sb_fatalities"].fillna(0.0)
 panel["fat_next"] = panel["sb_fat_next"].fillna(0.0)
 panel = panel.sort_values(["grid_id", "year_month"]).reset_index(drop=True)
+# >>> MS_FIX (2026-12-19). MS_FIX=1 replaces months_since_last_event with the corrected definition. As run
+# (build_panel.py), a quiet month right after an event month got 0, the same value as an event month
+# (pipeline/tests/test_months_since.py). Corrected: 0 if the cell has any event in month t, else min(as-run + 1, 12).
+# Events in month t = all_count_roll1 of the cell's next row (roll1 counts month t-1). Outputs get the suffix _msfix.
+MS_FIX = os.environ.get("MS_FIX", "0")
+assert MS_FIX in ("0", "1"), f"MS_FIX must be 0 or 1, got {MS_FIX}"
+MS_FIX = MS_FIX == "1"
+if MS_FIX:
+    _per = pd.to_datetime(panel["year_month"].astype(str)).dt.to_period("M")
+    _mi = (_per.dt.year * 12 + _per.dt.month).astype("int64")
+    _nmi = _mi.groupby(panel["grid_id"]).shift(-1)
+    assert ((_nmi.dropna() - _mi[_nmi.notna()]) == 1).all(), "MS_FIX: months are not consecutive within a cell"
+    _ev_t = panel.groupby("grid_id")["all_count_roll1"].shift(-1)        # events in month t
+    _last = _ev_t.isna()                                                  # last month of each cell
+    assert panel.loc[_last, "violence_next_month"].isna().all(), "MS_FIX: a last month has a target"
+    _ev = _ev_t.fillna(0) > 0
+    _prev_known = panel["all_count_roll1"].notna()
+    _prev_ev = panel["all_count_roll1"].fillna(0) > 0                     # events in month t-1
+    _old = panel["months_since_last_event"]
+    assert _old.notna().all(), "MS_FIX: missing months_since_last_event"
+    assert (_old[_ev] == 0).all(), "MS_FIX: event month not 0 as run"
+    assert (_old[~_ev & _prev_ev & ~_last] == 0).all(), "MS_FIX: expected collision missing"
+    assert (_old[~_ev & ~_prev_ev & _prev_known & ~_last] >= 1).all(), "MS_FIX: quiet run not >= 1 as run"
+    _new = np.where(_ev, 0, np.minimum(_old + 1, 12)).astype(float)
+    _new = np.where(_last, _old, _new)                                    # no target on last rows; leave as run
+    print(f"[msfix] rows={len(panel):,} changed={(_new != _old.values).sum():,} "
+          f"collisions fixed={(~_ev & _prev_ev & ~_last).sum():,}", flush=True)
+    panel["months_since_last_event"] = _new
+    OUT = OUT.replace(".csv", "_msfix.csv")
+    print(f"[msfix] OUT={OUT}", flush=True)
+# <<< MS_FIX
 panel["civ_now"] = panel["etype_violence_against_civilians"].fillna(0.0)
 panel["civ_next"] = panel.groupby("grid_id")["civ_now"].shift(-1).fillna(0.0)
 if USE_PRIO:
@@ -262,7 +293,7 @@ def score_block(unit, mode, d, tr, te, Z):
             add("rare_event_f1", "emb", best_f1(y_inc[tem], pe), tem.sum())
             add("rare_event_f1", "emb_base", best_f1(y_inc[tem], peb), tem.sum())
             if mode == "B_temporal":
-                np.savez_compressed(f"{R}/outputs/preds_region_{TAG}" + ("" if VOCAB_REMAP else "_vorig") + ("_rand" if RANDOM_ENCODER else "") + ".npz",
+                np.savez_compressed(f"{R}/outputs/preds_region_{TAG}" + ("" if VOCAB_REMAP else "_vorig") + ("_rand" if RANDOM_ENCODER else "") + ("_msfix" if MS_FIX else "") + ".npz",
                     grid_id=d["grid_id"].to_numpy()[tem], year_month=d["year_month"].astype(str).to_numpy()[tem],
                     y=y_inc[tem], persistence=lag1[tem], base=pb, emb=pe, emb_base=peb)
                 print(f"[preds] saved {tem.sum()} rows", flush=True)
