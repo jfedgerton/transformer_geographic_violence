@@ -27,8 +27,7 @@ os.environ["MS_FIX"] = "1"
 ns = {"os": os, "np": np, "pd": pd, "panel": panel, "OUT": "/x/eval_region_T.csv"}
 exec(block, ns)
 out = ns["panel"]["months_since_last_event"]
-last = panel.groupby("grid_id").cumcount(ascending=False) == 0
-assert (out[~last] == truth[~last]).all(), "MS_FIX block disagrees with months_since_fixed"
+assert (out == truth).all(), "MS_FIX block disagrees with months_since_fixed"
 assert ns["OUT"] == "/x/eval_region_T_msfix.csv"
 
 # MS_FIX=0 leaves the column untouched
@@ -38,7 +37,7 @@ exec(block, ns0)
 assert ns0["panel"]["months_since_last_event"].equals(p0["months_since_last_event"]) and ns0["OUT"] == "/x/a.csv"
 
 # a gap in months must fail loudly
-_c = panel.groupby("grid_id").cumcount(); _r = panel.index[(_c == 2) & ~last][0]   # an interior month
+_c = panel.groupby("grid_id").cumcount(); _last = panel.groupby("grid_id").cumcount(ascending=False) == 0; _r = panel.index[(_c == 2) & ~_last][0]   # an interior month
 pg = panel.drop(index=_r).reset_index(drop=True); os.environ["MS_FIX"] = "1"
 try:
     exec(block, {"os": os, "np": np, "pd": pd, "panel": pg, "OUT": "/x/a.csv"}); raise SystemExit("gap not caught")

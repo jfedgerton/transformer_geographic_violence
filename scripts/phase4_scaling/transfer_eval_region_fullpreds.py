@@ -203,30 +203,34 @@ panel = panel.sort_values(["grid_id", "year_month"]).reset_index(drop=True)
 # >>> MS_FIX (2026-12-19). MS_FIX=1 replaces months_since_last_event with the corrected definition. As run
 # (build_panel.py), a quiet month right after an event month got 0, the same value as an event month
 # (pipeline/tests/test_months_since.py). Corrected: 0 if the cell has any event in month t, else min(as-run + 1, 12).
-# Events in month t = all_count_roll1 of the cell's next row (roll1 counts month t-1). Outputs get the suffix _msfix.
+# Month-t events come from count_all_events in the same feature file. Outputs get the suffix _msfix.
 MS_FIX = os.environ.get("MS_FIX", "0")
 assert MS_FIX in ("0", "1"), f"MS_FIX must be 0 or 1, got {MS_FIX}"
 MS_FIX = MS_FIX == "1"
 if MS_FIX:
+    if "count_all_events" not in panel.columns:
+        _c = pd.read_parquet(f"{R}/data_intermediate/baseline_features_super.parquet",
+                             columns=["grid_id", "year_month", "count_all_events"])
+        panel = panel.merge(_c, on=["grid_id", "year_month"], how="left", validate="one_to_one")
+        panel = panel.sort_values(["grid_id", "year_month"]).reset_index(drop=True)
+    assert panel["count_all_events"].notna().all(), "MS_FIX: missing count_all_events"
     _per = pd.to_datetime(panel["year_month"].astype(str)).dt.to_period("M")
     _mi = (_per.dt.year * 12 + _per.dt.month).astype("int64")
     _nmi = _mi.groupby(panel["grid_id"]).shift(-1)
     assert ((_nmi.dropna() - _mi[_nmi.notna()]) == 1).all(), "MS_FIX: months are not consecutive within a cell"
-    _ev_t = panel.groupby("grid_id")["all_count_roll1"].shift(-1)        # events in month t
-    _last = _ev_t.isna()                                                  # last month of each cell
-    assert panel.loc[_last, "violence_next_month"].isna().all(), "MS_FIX: a last month has a target"
-    _ev = _ev_t.fillna(0) > 0
-    _prev_known = panel["all_count_roll1"].notna()
-    _prev_ev = panel["all_count_roll1"].fillna(0) > 0                     # events in month t-1
+    _first = panel.groupby("grid_id").cumcount() == 0
+    _lag = panel.groupby("grid_id")["count_all_events"].shift(1)          # events in month t-1
+    assert (panel.loc[~_first, "all_count_roll1"] == _lag[~_first]).all(), "MS_FIX: all_count_roll1 is not month t-1's count"
+    _ev = panel["count_all_events"] > 0                                   # events in month t
+    _prev_ev = _lag.fillna(0) > 0
     _old = panel["months_since_last_event"]
     assert _old.notna().all(), "MS_FIX: missing months_since_last_event"
     assert (_old[_ev] == 0).all(), "MS_FIX: event month not 0 as run"
-    assert (_old[~_ev & _prev_ev & ~_last] == 0).all(), "MS_FIX: expected collision missing"
-    assert (_old[~_ev & ~_prev_ev & _prev_known & ~_last] >= 1).all(), "MS_FIX: quiet run not >= 1 as run"
+    assert (_old[~_ev & _prev_ev] == 0).all(), "MS_FIX: expected collision missing"
+    assert (_old[~_ev & ~_prev_ev & ~_first] >= 1).all(), "MS_FIX: quiet run not >= 1 as run"
     _new = np.where(_ev, 0, np.minimum(_old + 1, 12)).astype(float)
-    _new = np.where(_last, _old, _new)                                    # no target on last rows; leave as run
     print(f"[msfix] rows={len(panel):,} changed={(_new != _old.values).sum():,} "
-          f"collisions fixed={(~_ev & _prev_ev & ~_last).sum():,}", flush=True)
+          f"collisions fixed={(~_ev & _prev_ev).sum():,}", flush=True)
     panel["months_since_last_event"] = _new
     OUT = OUT.replace(".csv", "_msfix.csv")
     print(f"[msfix] OUT={OUT}", flush=True)
