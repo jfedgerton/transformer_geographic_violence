@@ -28,6 +28,11 @@ R = os.environ.get("SWEEP_ROOT", "/storage/group/LiberalArts/default/jfe4_collab
 O = f"{R}/outputs"
 SIZE = os.environ.get("SIZE", ""); assert SIZE in ("S", "M", "L"), f"set SIZE=S|M|L, got {SIZE!r}"
 OUTSFX = os.environ.get("OUTSFX", "")  # e.g. _smoke
+# 2026-12-20 MS_FIX=1: read the corrected-months_since forecasts (preds_region_*_msfix.npz, eval_region_*_msfix.csv,
+# written by transfer_eval_region_fullpreds.py with MS_FIX=1); every output name gets _msfix before OUTSFX.
+MS_FIX = os.environ.get("MS_FIX", "0"); assert MS_FIX in ("0", "1"), MS_FIX
+IN_SFX = "_msfix" if MS_FIX == "1" else ""
+OUTSFX = IN_SFX + OUTSFX
 T = f"_{SIZE}_fullsrc{OUTSFX}"  # tag carried by every output and every chained input
 REGIONS = ["africa", "americas", "asia_pacific", "europe", "mena", "south_asia"]
 SEEDS = [123, 456, 789]
@@ -60,10 +65,10 @@ rows = []
 for rg in REGIONS:
     for sd in SEEDS:
         tag = f"{SIZE}_contrastive_e_fullsrc_loro_{rg}_s{sd}"
-        z = np.load(f"{O}/preds_region_{tag}.npz", allow_pickle=True)
+        z = np.load(f"{O}/preds_region_{tag}{IN_SFX}.npz", allow_pickle=True)
         y = z["y"].astype(int); pb = z["base"]; peb = z["emb_base"]
         assert set(np.unique(y)) <= {0, 1} and np.isfinite(pb).all() and np.isfinite(peb).all(), tag
-        ev = pd.read_csv(f"{O}/eval_region_{tag}.csv")
+        ev = pd.read_csv(f"{O}/eval_region_{tag}{IN_SFX}.csv")
         ev = ev[(ev.target == "incidence") & (ev["mode"] == "B_temporal")].set_index("model")["score"]
         for name, p in [("base", pb), ("emb_base", peb)]:
             s = average_precision_score(y, p)

@@ -28,6 +28,11 @@ from sklearn.metrics import average_precision_score
 R = os.environ.get("FS_ROOT", "/storage/group/LiberalArts/default/jfe4_collab/tensor_geographic_violence/conflict_forecast")
 SIZE = os.environ.get("SIZE", ""); assert SIZE in ("S", "M", "L"), f"set SIZE=S|M|L, got {SIZE!r}"
 OUTSFX = os.environ.get("OUTSFX", "")  # e.g. _smoke
+# 2026-12-20 MS_FIX=1: read the corrected-months_since forecasts (preds_region_*_msfix.npz, eval_region_*_msfix.csv,
+# written by transfer_eval_region_fullpreds.py with MS_FIX=1); every output name gets _msfix before OUTSFX.
+MS_FIX = os.environ.get("MS_FIX", "0"); assert MS_FIX in ("0", "1"), MS_FIX
+IN_SFX = "_msfix" if MS_FIX == "1" else ""
+OUTSFX = IN_SFX + OUTSFX
 T = f"_{SIZE}_fullsrc{OUTSFX}"  # tag carried by every output and every chained input
 O = f"{R}/outputs"
 OD = f"{O}/cell_month_decompose{T}"
@@ -77,10 +82,10 @@ by_out, by_hist, rows = [], [], []
 for rg in REGIONS:
     for sd in SEEDS:
         tag = f"{SIZE}_contrastive_e_fullsrc_loro_{rg}_s{sd}"
-        z = np.load(f"{O}/preds_region_{tag}.npz", allow_pickle=True)
+        z = np.load(f"{O}/preds_region_{tag}{IN_SFX}.npz", allow_pickle=True)
         g = z["grid_id"].astype(np.int64); ym = z["year_month"].astype(str); y = z["y"].astype(int)
         pb = z["base"].astype(float); pe = z["emb_base"].astype(float)
-        ev = pd.read_csv(f"{O}/eval_region_{tag}.csv")
+        ev = pd.read_csv(f"{O}/eval_region_{tag}{IN_SFX}.csv")
         ev = ev[(ev.target == "incidence") & (ev["mode"] == "B_temporal")].set_index("model")["score"]
         for mdl, p in [("base", pb), ("emb_base", pe)]:
             assert abs(average_precision_score(y, p) - ev[mdl]) < TOL_EVAL, f"{tag}: {mdl} PR-AUC mismatch"

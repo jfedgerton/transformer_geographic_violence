@@ -27,6 +27,11 @@ from sklearn.metrics import average_precision_score
 R = os.environ.get("FS_ROOT", "/storage/group/LiberalArts/default/jfe4_collab/tensor_geographic_violence/conflict_forecast")
 SIZE = os.environ.get("SIZE", ""); assert SIZE in ("S", "M", "L"), f"set SIZE=S|M|L, got {SIZE!r}"
 OUTSFX = os.environ.get("OUTSFX", "")  # e.g. _smoke
+# 2026-12-20 MS_FIX=1: read the corrected-months_since forecasts (preds_region_*_msfix.npz, eval_region_*_msfix.csv,
+# written by transfer_eval_region_fullpreds.py with MS_FIX=1); every output name gets _msfix before OUTSFX.
+MS_FIX = os.environ.get("MS_FIX", "0"); assert MS_FIX in ("0", "1"), MS_FIX
+IN_SFX = "_msfix" if MS_FIX == "1" else ""
+OUTSFX = IN_SFX + OUTSFX
 T = f"_{SIZE}_fullsrc{OUTSFX}"  # tag carried by every output and every chained input
 TARGET = sys.argv[1] if len(sys.argv) > 1 else "incidence"
 assert TARGET == "incidence", "full-source copy: incidence only"
@@ -46,7 +51,7 @@ per_seed, totals, missing = [], [], []
 for rg in REGIONS:
     for sd in SEEDS:
         tag = f"{SIZE}_contrastive_e_fullsrc_loro_{rg}_s{sd}"
-        fp, fe = f"{R}/outputs/preds_region_{tag}{SUF}.npz", f"{R}/outputs/eval_region_{tag}.csv"
+        fp, fe = f"{R}/outputs/preds_region_{tag}{SUF}{IN_SFX}.npz", f"{R}/outputs/eval_region_{tag}{IN_SFX}.csv"
         assert os.path.exists(fp) and os.path.exists(fe), f"missing {fp} or {fe}"
         z = np.load(fp, allow_pickle=True)
         g, ym, y = z["grid_id"].astype(np.int64), z["year_month"].astype(str), z["y"].astype(int)

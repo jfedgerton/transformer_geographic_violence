@@ -34,6 +34,11 @@ from sklearn.metrics import average_precision_score
 R = os.environ.get("FS_ROOT", "/storage/group/LiberalArts/default/jfe4_collab/tensor_geographic_violence/conflict_forecast")
 SIZE = os.environ.get("SIZE", ""); assert SIZE in ("S", "M", "L"), f"set SIZE=S|M|L, got {SIZE!r}"
 OUTSFX = os.environ.get("OUTSFX", "")  # e.g. _smoke
+# 2026-12-20 MS_FIX=1: read the corrected-months_since forecasts (preds_region_*_msfix.npz, eval_region_*_msfix.csv,
+# written by transfer_eval_region_fullpreds.py with MS_FIX=1); every output name gets _msfix before OUTSFX.
+MS_FIX = os.environ.get("MS_FIX", "0"); assert MS_FIX in ("0", "1"), MS_FIX
+IN_SFX = "_msfix" if MS_FIX == "1" else ""
+OUTSFX = IN_SFX + OUTSFX
 T = f"_{SIZE}_fullsrc{OUTSFX}"  # tag carried by every output and every chained input
 OUTS = {n: f"{R}/outputs/alert_counts_{n}{T}.csv" for n in ("share", "monthly", "nested", "persistence")}  # persistence last = marker
 assert not any(os.path.exists(f) for f in OUTS.values()), f"refusing to overwrite {OUTS}"
@@ -76,9 +81,9 @@ rowsA, rowsB, rowsM = [], [], []
 for rg in REGIONS:
     for sd in SEEDS:
         tag = f"{SIZE}_contrastive_e_fullsrc_loro_{rg}_s{sd}"
-        z = np.load(f"{O}/preds_region_{tag}.npz", allow_pickle=True)
+        z = np.load(f"{O}/preds_region_{tag}{IN_SFX}.npz", allow_pickle=True)
         y = z["y"].astype(int); pb = z["base"]; peb = z["emb_base"]
-        ev = pd.read_csv(f"{O}/eval_region_{tag}.csv")
+        ev = pd.read_csv(f"{O}/eval_region_{tag}{IN_SFX}.csv")
         ev = ev[(ev.target == "incidence") & (ev["mode"] == "B_temporal")].set_index("model")["score"]
         for name, p in [("base", pb), ("emb_base", peb)]:
             s = average_precision_score(y, p)
@@ -111,9 +116,9 @@ for rg in REGIONS:
 A = pd.DataFrame(rowsA); B = pd.DataFrame(rowsB); M = pd.DataFrame(rowsM)
 assert len(A) == 18 and len(B) == 18
 
-# C. share grid
+# C. share grid (skipped under MS_FIX: the share grids were not rerun with the corrected feature)
 rowsC = []
-for rg in REGIONS:
+for rg in ([] if MS_FIX == "1" else REGIONS):
     for sd in SEEDS:
         z = np.load(f"{O}/share_grid_fullsrc/preds_{SIZE}_nested_{rg}_s{sd}.npz", allow_pickle=True)
         y = z["__y"].astype(int); kb = int(y.sum())
@@ -127,8 +132,8 @@ for rg in REGIONS:
             pb, peb = z[f"base|{sh:g}|{dr}"], z[f"emb_base|{sh:g}|{dr}"]
             tb, te = int(y[topk(pb, kb)].sum()), int(y[topk(peb, kb)].sum())
             rowsC.append(dict(region=rg, seed=sd, share=sh, draw=int(dr), events=kb, tp_base=tb, tp_embbase=te, extra_hits=te - tb))
-C = pd.DataFrame(rowsC)
-assert set(C.region) == set(REGIONS) and set(C.seed) == set(SEEDS)
+C = pd.DataFrame(rowsC, columns=["region", "seed", "share", "draw", "events", "tp_base", "tp_embbase", "extra_hits"])
+if MS_FIX != "1": assert set(C.region) == set(REGIONS) and set(C.seed) == set(SEEDS)
 
 for n, df_ in (("share", C), ("monthly", M), ("nested", B), ("persistence", A)):
     df_.to_csv(OUTS[n] + ".part", index=False); os.replace(OUTS[n] + ".part", OUTS[n])
@@ -139,10 +144,11 @@ def summ(df, cols):
     return r, r.sum()
 ra, ta = summ(A, ["extra_hits_same_alerts", "fewer_false_alarms_same_detection"])
 rb, tb = summ(B, ["extra_hits"])
-c = C.groupby(["region", "seed", "share"]).extra_hits.mean().groupby(["region", "share"]).mean().unstack("share")
+c = None if MS_FIX == "1" else C.groupby(["region", "seed", "share"]).extra_hits.mean().groupby(["region", "share"]).mean().unstack("share")
 pd.set_option("display.width", 160)
 print("\n[A] vs persistence, seed means by region\n", ra.round(1).to_string(), "\nTOTAL", ta.round(1).to_dict())
 print("\n[B] nested, extra hits (= fewer false alarms), seed means\n", rb.round(1).to_string(), "\nTOTAL", tb.round(1).to_dict())
-print("\n[C] share grid, extra hits by region x share (mean over seeds and draws)\n", c.round(1).to_string())
-print("\n[C] four gaining regions at 1%:", round(c.loc[["africa", "americas", "mena", "south_asia"], 0.01].sum(), 1))
+if c is not None:
+    print("\n[C] share grid, extra hits by region x share (mean over seeds and draws)\n", c.round(1).to_string())
+    print("\n[C] four gaining regions at 1%:", round(c.loc[["africa", "americas", "mena", "south_asia"], 0.01].sum(), 1))
 print(f"[done] alert_counts_{{persistence,nested,share,monthly}}{T}.csv", flush=True)

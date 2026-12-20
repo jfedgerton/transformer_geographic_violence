@@ -148,7 +148,8 @@ alert_chain)        # was launch_alert_chain_fullsrc.sbatch: six scripts in orde
   case "$SIZE" in S|M|L) ;; *) echo "SIZE must be S, M or L"; exit 1;; esac
   export SIZE OUTSFX=${OUTSFX:-}
   unset FS_ROOT AP_ROOT SWEEP_ROOT
-  T=_${SIZE}_fullsrc${OUTSFX}
+  export MS_FIX=${MS_FIX:-0}   # 2026-12-20: MS_FIX=1 runs the chain on the corrected-months_since forecasts
+  if [ "$MS_FIX" = 1 ]; then T=_${SIZE}_fullsrc_msfix${OUTSFX}; else T=_${SIZE}_fullsrc${OUTSFX}; fi
   md5sum $P/alert_counts_fullsrc.py $P/cell_alerts_agg_fullsrc.py $P/cell_alerts_persistence_fullsrc.py \
          $P/cell_month_decompose_fullsrc.py $P/alert_profile_fullsrc.py $P/alert_budget_sweep_fullsrc.py
   step() {  # step <marker> <script>
