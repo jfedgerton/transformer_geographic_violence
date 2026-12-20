@@ -1,9 +1,9 @@
 path,md5,bytes,role,first_referenced_by
 env/requirements_frozen_2026-10-19.txt,b912b48924f93bf4c547c1a6b91574c6,1403,config,"extra (config, provenance, tools)"
 env/versions_2026-10-19.txt,9e2e62d309694b7a45150f6bed2ddbfc,94,config,"extra (config, provenance, tools)"
-pipeline/README.md,cf78cb1bf6a2cba8fda8d0c6fa672717,14211,driver,"extra (config, provenance, tools)"
-pipeline/run.sh,794c4ce7f1d7791587b3cb1fd463746c,36334,driver,pipeline/run.sh
-pipeline/tasks.sbatch,412699a425ec451eda3656e06b4cb454,23304,driver,pipeline/run.sh
+pipeline/README.md,88fa92aeee95a2ea189899c22f52c1fb,14187,driver,"extra (config, provenance, tools)"
+pipeline/run.sh,6465aca71b479f6f7135c2e943493742,35944,driver,pipeline/run.sh
+pipeline/tasks.sbatch,846c4ab5fa3b55fca8369054b2c3a8ed,22619,driver,pipeline/run.sh
 scripts/build_panel.py,e189c2e939905958c63f75959e3c26ce,98349,script,pipeline/tasks.sbatch
 scripts/crossdomain/brazil_descriptives.py,54e9e1b8b383226ad400b16edac9a326,6986,script,pipeline/tasks.sbatch
 scripts/crossdomain/brazil_panel.py,432aba48282861513c88fcf7e2d2c08c,15806,script,pipeline/tasks.sbatch
@@ -34,7 +34,6 @@ scripts/phase4_scaling/country_window_fullsrc.py,6712e8666760bb30add5a6c90354119
 scripts/phase4_scaling/crime_ingest.py,f271b022931ea9124925dfd8ed348db0,4819,script,pipeline/run.sh
 scripts/phase4_scaling/dengue_ingest.py,09c5561d62401dc35dd7bcb06ef0cc8f,3746,script,pipeline/tasks.sbatch
 scripts/phase4_scaling/export_ukraine_map_fullsrc.py,24d05b594c5a09c171ea077cb73c8781,8664,script,pipeline/tasks.sbatch
-scripts/phase4_scaling/msfix.py,ea3ef331840ca725b4c4cdd12aaebd60,2293,script,pipeline/tasks.sbatch
 scripts/phase4_scaling/persistence_month_t_fullsrc.py,cbd3454533847397e5418a98c38b4781,7300,script,pipeline/tasks.sbatch
 scripts/phase4_scaling/prep_ces.py,f3dedd11850bf606ca37b55c47c329fa,6114,script,pipeline/tasks.sbatch
 scripts/phase4_scaling/pretrain_ces.py,18a19e38ef2cd60c70896d3152582e69,6824,script,pipeline/tasks.sbatch
@@ -43,7 +42,6 @@ scripts/phase4_scaling/regions.py,3482854684a2050665ccc4803dc9a5f1,4565,script,s
 scripts/phase4_scaling/share_grid_ces.py,cb7c595a5d7d17b84565d99ded030c04,16532,script,pipeline/tasks.sbatch
 scripts/phase4_scaling/share_grid_domain.py,7a46cce7e207af59325451aa13c6af30,14783,script,pipeline/tasks.sbatch
 scripts/phase4_scaling/share_grid_fullsrc.py,828f0cb9df029dfb433683816b265488,29776,script,pipeline/tasks.sbatch
-scripts/phase4_scaling/source_baseline_fullsrc.py,3d65d901ea4f88c4e4146bfd8440fee3,5750,script,pipeline/tasks.sbatch
 scripts/phase4_scaling/sudan_cells.py,edc20557f33b16b4a73429ff99d71b7b,5403,script,pipeline/run.sh
 scripts/phase4_scaling/train_repr_obj.py,c54e27c61ae10ba25a9c3535a6e8930b,21934,script,pipeline/tasks.sbatch
 scripts/phase4_scaling/transfer_analyses_fullsrc.py,5d775e0978d8426e5470d1af8cd38f01,12757,script,pipeline/tasks.sbatch

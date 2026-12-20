@@ -378,21 +378,6 @@ emb|emb_rand)       # embeddings only (EMB_ONLY=1), pretrained or random-weight 
   python $P/transfer_eval_region_fullpreds.py
   echo EMB_DONE_${EVAL_TAG}${SFX} ;;
 
-src_base)           # source-region baseline (CPU); array 0-5 = region
-  module load anaconda
-  export EVAL_REGION=${RGS[$i]} MS_FIX=1
-  md5sum $P/msfix.py $P/source_baseline_fullsrc.py
-  venv/bin/python $P/source_baseline_fullsrc.py
-  echo XBASE_DONE_src_base_${EVAL_REGION} ;;
-
-boot_xfer)          # intervals for src_only, src_local (M, corrected feature)
-  module load anaconda
-  export BOOT_SIZE=M MS_FIX=1 BOOT_COMPS=src_only,src_local
-  md5sum $P/bootstrap_ci_fullsrc.py
-  BOOT_B=1000 BOOT_UNIT=block5 BOOT_OUTSFX=_xfer venv/bin/python $P/bootstrap_ci_fullsrc.py
-  BOOT_B=1000 BOOT_UNIT=cell BOOT_OUTSFX=_xfer venv/bin/python $P/bootstrap_ci_fullsrc.py
-  echo BOOTXFER_DONE ;;
-
 xfer)               # transfer analyses 4-7 (decomposition, novelty, probes, CKA), CPU
   module load anaconda
   export SIZE=${SIZE:-M}

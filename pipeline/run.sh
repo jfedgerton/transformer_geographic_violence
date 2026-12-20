@@ -390,8 +390,7 @@ pre_10() {
     absent outputs/bootstrap_ci_${S}_fullsrc_{block5,cell}_msfix.csv outputs/bootstrap_ci_${S}_fullsrc_{block5,cell}_msfix_smoke.csv outputs/bootstrap_ci_${S}_fullsrc_{block5,cell}_msfix_rand.csv
   done
   for i in $(seq 0 17); do absent outputs/emb_region_$(tag M $i).npz outputs/emb_region_$(tag M $i)_rand.npz; done
-  for i in $(seq 0 5); do absent outputs/preds_source_${RGS[$i]}_msfix.npz; done
-  absent outputs/alert_counts_persistence_M_fullsrc_msfix.csv outputs/bootstrap_ci_M_fullsrc_block5_msfix_xfer.csv outputs/transfer_decomp_M_msfix.csv
+  absent outputs/alert_counts_persistence_M_fullsrc_msfix.csv outputs/transfer_decomp_M_msfix.csv
 }
 run_10() {
   local S G="$CR_STD --gres=gpu:a100:1 --cpus-per-task=8 --mem=192G" C="$CR_BASIC --cpus-per-task=4"
@@ -403,11 +402,9 @@ run_10() {
     job bootrand_msfix_$S tgv_bootrand_msfix bootrand_msfix_${S}_%j $C --mem=96G --time=12:00:00 $(dep ${R10[$S]}) --export=ALL,TASK=boot_rand,BOOT_SIZE=$S,MS_FIX=1 >/dev/null
   done
   job alerts_msfix_M tgv_alerts_msfix alerts_msfix_M_%j $C --mem=96G --time=08:00:00 $(dep ${E10[M]}) --export=ALL,TASK=alert_chain,SIZE=M,MS_FIX=1,NE_ZIP=$ROOT/$NE_ZIP >/dev/null
-  local EM ER SB
+  local EM ER
   EM=$(job emb_M tgv_emb emb_M_%A_%a $G --time=02:00:00 --array=0-17 $(dep $(ids ${PRE[M]:-} $D_DATA)) --export=ALL,TASK=emb,SIZE=M)
   ER=$(job emb_rand_M tgv_emb emb_rand_M_%A_%a $G --time=02:00:00 --array=0-17 $(dep $(ids ${PRE[M]:-} $D_DATA)) --export=ALL,TASK=emb_rand,SIZE=M)
-  SB=$(job src_base tgv_srcbase srcbase_%A_%a $C --mem=128G --time=08:00:00 --array=0-5 $(dep ${E10[M]}) --export=ALL,TASK=src_base)
-  job boot_xfer tgv_bootxfer bootxfer_%j $C --mem=96G --time=12:00:00 $(dep $SB) --export=ALL,TASK=boot_xfer >/dev/null
   job xfer_M tgv_xfer xfer_M_%j $C --mem=192G --time=12:00:00 $(dep $(ids ${E10[M]} $EM $ER)) --export=ALL,TASK=xfer,SIZE=M >/dev/null
 }
 
