@@ -116,6 +116,7 @@ grid)               # was launch_grid_fullsrc.sbatch
 boot_ci)            # was launch_bootstrap_ci_fullsrc.sbatch: persistence + nested, 5-replicate smoke then cell and block5
   module load anaconda
   : "${BOOT_SIZE:?set BOOT_SIZE}"; export BOOT_COMPS=persistence,nested
+  export MS_FIX=${MS_FIX:-0}   # 2026-12-19: MS_FIX=1 bootstraps the corrected-months_since eval files
   md5sum $P/bootstrap_ci_fullsrc.py
   BOOT_B=5 BOOT_UNIT=cell BOOT_OUTSFX=_smoke venv/bin/python $P/bootstrap_ci_fullsrc.py
   BOOT_B=1000 BOOT_UNIT=cell   venv/bin/python $P/bootstrap_ci_fullsrc.py

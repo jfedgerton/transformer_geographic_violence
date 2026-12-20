@@ -44,6 +44,13 @@ DO_RAND = "random" in COMPS
 DO_SHARE = any(c.startswith("share_") for c in COMPS)
 # 2026-10-26: share comparisons read outputs/share_grid_fullsrc/{preds,metrics}_{SIZE}_nested_{rg}_s{sd} (share_grid_fullsrc.py)
 SFX = os.environ.get("BOOT_OUTSFX", "")                                   # e.g. _smoke for test runs
+# 2026-12-19 MS_FIX=1: read the corrected-months_since eval files (preds_region_*_msfix.npz, eval_region_*_msfix.csv)
+# written by transfer_eval_region_fullpreds.py with MS_FIX=1; output names get _msfix. Persistence and nested only.
+MS_FIX = os.environ.get("MS_FIX", "0"); assert MS_FIX in ("0", "1"), MS_FIX
+IN_SFX = "_msfix" if MS_FIX == "1" else ""
+if MS_FIX == "1":
+    assert not DO_RAND and not DO_SHARE, "MS_FIX=1 is wired for persistence and nested only"
+    SFX = "_msfix" + SFX
 OUT_CSV, OUT_NPZ = f"{O}/bootstrap_ci_{SIZE}_fullsrc_{UNIT}{SFX}.csv", f"{O}/bootstrap_ci_{SIZE}_fullsrc_{UNIT}{SFX}_draws.npz"
 assert not os.path.exists(OUT_CSV), f"refusing to overwrite {OUT_CSV}"
 
@@ -91,7 +98,7 @@ for rg in REGIONS:
     ref = None; arrays = {}
     for sd in SEEDS:
         tag = f"{SIZE}_contrastive_e_fullsrc_loro_{rg}_s{sd}"
-        z = np.load(f"{O}/preds_region_{tag}.npz", allow_pickle=True)
+        z = np.load(f"{O}/preds_region_{tag}{IN_SFX}.npz", allow_pickle=True)
         zr = np.load(f"{O}/preds_region_{tag}_rand.npz", allow_pickle=True) if DO_RAND else None
         gid = z["grid_id"].astype(np.int64); ym = np.asarray(z["year_month"]).astype(str)
         y = z["y"].astype(int)
@@ -101,7 +108,7 @@ for rg in REGIONS:
         assert np.array_equal(gid, ref[0]) and np.array_equal(ym, ref[1]) and np.array_equal(y, ref[2]), f"{tag}: rows differ across seeds"
         if DO_RAND: assert np.array_equal(zr["grid_id"].astype(np.int64), gid) and np.array_equal(np.asarray(zr["year_month"]).astype(str), ym), f"{tag}: random-encoder rows differ"
         if DO_RAND: assert np.array_equal(zr["y"].astype(int), y)
-        ev = pd.read_csv(f"{O}/eval_region_{tag}.csv")
+        ev = pd.read_csv(f"{O}/eval_region_{tag}{IN_SFX}.csv")
         ev = ev[(ev.target == "incidence") & (ev["mode"] == "B_temporal")].set_index("model")["score"]
         for name in ("base", "emb_base"):
             s = average_precision_score(y, z[name]); assert abs(s - ev[name]) < 1e-6, f"{tag} {name}: {s} vs {ev[name]}"
@@ -160,7 +167,7 @@ est = {}
 for rg in REGIONS:
     d = data[rg]; w1 = np.ones(len(d["y"]))
     k0 = ("emb_base", 123); o, ys, e = d["pr"][k0]
-    z = np.load(f"{O}/preds_region_{SIZE}_contrastive_e_fullsrc_loro_{rg}_s123.npz", allow_pickle=True)
+    z = np.load(f"{O}/preds_region_{SIZE}_contrastive_e_fullsrc_loro_{rg}_s123{IN_SFX}.npz", allow_pickle=True)
     assert abs(ap_w(d["pr"][k0], w1) - average_precision_score(d["y"], z["emb_base"])) < 1e-9, "fast AP disagrees with sklearn"
     wt = np.random.default_rng(0).integers(0, 3, len(d["y"])).astype(float)
     assert abs(ap_w(d["pr"][k0], wt) - average_precision_score(d["y"], z["emb_base"], sample_weight=wt)) < 1e-9, "weighted AP disagrees"
