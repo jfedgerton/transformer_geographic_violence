@@ -1,54 +1,54 @@
-# Transfer learning for grid-level political violence forecasts
+# Spatial Violence Embeddings for Geographic Transfer Learning
 
-Code for "Learning the Geography of Political Violence: Transfer of Conflict Forecasts Across World Regions."
-A transformer encoder is pretrained on event sequences from five world regions and transferred to the sixth
-(leave-one-region-out, LORO). Units are PRIO-GRID 0.5-degree cell-months; the target is any violent event
-(battles, explosions/remote violence, violence against civilians) in the cell in month t+1; forecasts use
-information through month t. Main metric is PR-AUC on forecasts made January 2022 to April 2025.
+Code for "Spatial Violence Embeddings for Geographic Transfer Learning" (Jared F. Edgerton).
+A transformer encoder is pretrained without labels on political violence event records from five world regions and
+transferred to the sixth (leave-one-region-out, LORO). Units are PRIO-GRID 0.5-degree cell-months. The target is any
+violent event (battles, explosions/remote violence, violence against civilians) in the cell in month t+1. Models train
+on months through December 2020, and all reported conflict forecasts are for January 2022 onward. The main metric is
+PR-AUC.
 
-**Status.** This branch is a snapshot of the working pipeline before simplification. A consolidated layout
-(one config, shared library, numbered steps, regression tests) is planned. Older generations of code are kept in
-`scripts/phase4_scaling/archive_*` and `archive/` for provenance; nothing is deleted.
+## Reproducing the results
+`pipeline/README.md` describes the driver. `bash pipeline/run.sh all` runs every stage (00 checks, 01 panel,
+02 pretraining, 03 frozen evaluation, 04 fine-tuning grids, 05 bootstraps, 06 alerts, 07 appendix, 08 Brazil,
+09 figures and tables, 10 corrected feature and transfer analyses) on a Slurm cluster. `pipeline/manifest.csv` lists every file the pipeline runs, with md5 hashes.
+The scripts in `scripts/` that the pipeline runs are the code that produced the reported results; the 2026-12 switches
+`MS_FIX` and `EMB_ONLY` (stage 10) are off by default and leave stages 00-09 unchanged.
+Files in `scripts/` that the manifest does not list are earlier exploratory code kept for provenance; they produce no
+reported result. `legacy/` holds superseded figure and table scripts.
 
-## Data (not included)
-No raw or derived event data, model checkpoints or forecasts are in this repository.
-- ACLED events: obtain under your own ACLED licence (https://acleddata.com). ACLED's terms do not allow
-  redistribution of the data or of models from which it could be extracted.
-- UCDP GED (CC BY 4.0), PRIO-GRID static covariates, Natural Earth boundaries: public; see `DATA.md`.
-The pipeline merges ACLED and UCDP events without cross-source deduplication (documented in the paper).
+Seeds: encoders 123, 456, 789. Every XGBoost head uses seed 123, and training-share draws and bootstraps use fixed
+seeds set inside the scripts.
 
-## Pipeline and where each result comes from
-All paths below are relative to `scripts/`. Jobs ran on Penn State Roar (Slurm); launchers are the `.sbatch` files.
+## Data and licensing
+No raw or derived event data, panels, vocabularies, model checkpoints or forecasts are in this repository.
+- ACLED: obtain under your own ACLED licence (https://acleddata.com). The reported results use an ACLED export
+  accessed May 9, 2026. ACLED's terms do not allow redistribution of the data or of models trained on it, so the
+  ACLED-trained encoders are not released.
+- UCDP GED 25.1 (CC BY 4.0) and PRIO-GRID 2.0: public; see `DATA.md`.
+- The pipeline merges ACLED and UCDP events without cross-source deduplication (documented in the paper).
 
-| Step | Script(s) | Output |
-|---|---|---|
-| Ingest and merge events | `01_ingest_acled.py`, `01b_ingest_ucdp.py`, `01c_merge_sources.py` | event table |
-| Grid and cell-month panel | `02_build_grid.py`, `03_aggregate_location_month.py` | panel with t+1 target |
-| Sequences and features | `build_sequences_super.py`, `05_build_baseline_features.py`, `build_priogrid_static.py` | encoder inputs, base features |
-| Seen-token sets (vocabulary remap) | `phase4_scaling/build_seen_tokens.py`, `vocab_remap.py` | per-region token sets |
-| Pretraining (18 LORO encoders) | `phase4_scaling/train_repr_obj.py` + `launch_loro*.sbatch` | encoder checkpoints |
-| Main evaluation (Tables 1, 3; civilian table; random-encoder appendix) | `phase4_scaling/transfer_eval_region_fullpreds.py` + `launch_eval_vocab.sbatch`, `launch_eval_random.sbatch` | per-run eval CSVs and saved forecasts |
-| Persistence with month-t violence | `phase4_scaling/persistence_month_t.py` | `persistence_month_t.csv` |
-| Limited local data (Table 2) and fine-tune vs scratch (appendix) | `phase4_scaling/share_grid_conflict.py`, `make_share_tables.py` | share-grid metrics and forecasts |
-| Equal-alert-budget counts (Results text) | `phase4_scaling/alert_counts.py` | `alert_counts_*.csv` |
-| Bootstrap intervals (cell and 5-degree spatial blocks) | `phase4_scaling/bootstrap_ci.py` + `launch_bootstrap_ci.sbatch` | `bootstrap_ci_{cell,block5}.csv` |
-| Random-encoder comparison | `phase4_scaling/cmp_random_v2.py` | `random_control_summary.csv` |
-| Cell-level alert maps | `phase4_scaling/cell_alerts_agg.py`, `../figures_tables/fig_cell_alerts.R` | map figure |
-| Tables and figures | `../figures_tables/make_tables_v2.py`, `fig_results_main.R`, `fig_results_options.R`, `fig_share_curves.R`, `manuscript_style.R` | `.tex` tables, figures |
-| Appendix domains (CES turnout, crime, dengue) | `phase4_scaling/prep_ces.py`, `pretrain_ces.py`, `share_grid_ces.py`, `pretrain_domain.py`, `share_grid_domain.py` | appendix tables |
-| Encoder design selection (appendix) | `phase4_scaling/train_repr_obj.py`, `transfer_eval_full.py`, `launch_grid.sbatch` | design comparison |
+The public encoder on Hugging Face (`jfedgerton/geoconflict-encoder-mini`, CC BY-NC 4.0) is a separate, smaller model
+trained only on UCDP GED. It is built by `scripts/ucdp_release/`, whose scripts refuse any input path containing ACLED
+data. No ACLED-trained checkpoint has been published. The public model is not the encoder evaluated in the paper.
 
-Pending code review before results are reported: the Ukraine/Sudan onset demonstration (`onset_transfer.py`),
-an embedding permutation test, and a reporting-bias measurement-error check.
+## Known issue and its correction
+- `months_since_last_event` in the base features (`scripts/build_panel.py`, step baseline) is off by one in quiet
+  months: a quiet month right after an event month gets 0, the same value as an event month. It is the base model's
+  only month-t feature and enters both the base model and the base-plus-embedding model. The embeddings are not
+  affected (event sequences cover months t-12 to t-1). `pipeline/tests/test_months_since.py` documents the bug.
+- Stage 10 reruns the frozen evaluation, random-weight control, bootstraps and alert chain with the corrected feature
+  (`MS_FIX=1`, applied in the evaluator and in `scripts/phase4_scaling/msfix.py`); every output carries `_msfix`, so
+  the as-run outputs stay as they were. Corrected medium-encoder nested gain, all regions: +0.0095 [+0.0068, +0.0125]
+  (as run +0.0126). The fine-tuning share grids (stage 04) still use the as-run feature. Stage 10 is written for a
+  fresh tree; on the current tree its jobs were submitted one by one because the corrected evals already exist.
 
-## Conventions
-- Seeds 123, 456, 789 (encoders); XGBoost settings fixed (depth 6, eta 0.1, subsample 0.8, colsample 0.8, 200 rounds).
-- Main specification maps tokens unseen in an encoder's pretraining data to `<UNK>` (`VOCAB_REMAP=1`); the original
-  vocabulary is an appendix sensitivity check (`_vorig` outputs).
-- Scripts refuse to overwrite completed outputs and check saved forecasts against reported scores before use.
+## Transfer analyses (stage 10)
+| Script | Question | Output |
+| --- | --- | --- |
+| `source_baseline_fullsrc.py` | Does XGBoost trained on the five source regions' labels (alone, or pooled with the held-out region's) match the embedding? | `preds_source_{region}_msfix.npz` |
+| `history_baseline_fullsrc.py` | Does the embedding beat the encoder's 12-month event history given as plain counts (event, sub-event and actor types, month offsets; actor names left out)? | `preds_history_{region}_msfix.npz` |
+| `transfer_eval_region_fullpreds.py` with `EMB_ONLY=1` | Saves embeddings (pretrained and random-weight) for the analyses below | `emb_region_{tag}[_rand].npz` |
+| `transfer_analyses_fullsrc.py` | Where the gain concentrates (decomposition), unseen-actor share vs gain, linear probes (pretrained vs random), CKA across encoders | `transfer_{decomp,novelty,probes,cka}_*.csv` |
+| `bootstrap_ci_fullsrc.py` (`BOOT_COMPS=src_only,src_local,history`) | Intervals for base + embedding minus each baseline | `bootstrap_ci_M_fullsrc_{unit}_msfix_xfer.csv` |
 
-## Known issues (to be fixed in the consolidated version)
-- `months_since_last_event` is off by one in quiet months (`05_build_baseline_features.py`); it affects base and
-  base + embedding identically.
-- The XGBoost seed equals the encoder seed in the main evaluator.
-- Several R figure scripts expect `manuscript_style.R` one directory up.
+Tests without data: `pipeline/tests/test_msfix_block.py`, `pipeline/tests/test_transfer_analyses.py`.

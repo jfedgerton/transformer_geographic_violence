@@ -37,20 +37,23 @@ BOOT_SEED = 123
 SHARES = [0.0025, 0.005, 0.0075, 0.01, 0.025, 0.05, 0.10]
 UNIT = os.environ.get("BOOT_UNIT", "cell"); assert UNIT in ("cell", "block5"), UNIT
 SIZE = os.environ["BOOT_SIZE"]; assert SIZE in ("S", "M", "L", "XL"), SIZE            # full-source copy, 2026-10-23
-ALL_COMPS = ["persistence", "nested", "random"] + [f"share_{s:g}" for s in SHARES]
+ALL_COMPS = ["persistence", "nested", "random", "src_only", "src_local", "history"] + [f"share_{s:g}" for s in SHARES]
 COMPS = [c.strip() for c in os.environ.get("BOOT_COMPS", "persistence,nested").split(",")]
 assert COMPS and all(c in ALL_COMPS for c in COMPS), COMPS
 DO_RAND = "random" in COMPS
 DO_SHARE = any(c.startswith("share_") for c in COMPS)
+DO_SRC = any(c in ("src_only", "src_local") for c in COMPS)   # 2026-12-20: source_baseline_fullsrc.py
+DO_HIST = "history" in COMPS                                     # 2026-12-20: history_baseline_fullsrc.py
 # 2026-10-26: share comparisons read outputs/share_grid_fullsrc/{preds,metrics}_{SIZE}_nested_{rg}_s{sd} (share_grid_fullsrc.py)
 SFX = os.environ.get("BOOT_OUTSFX", "")                                   # e.g. _smoke for test runs
 # 2026-12-19 MS_FIX=1: read the corrected-months_since eval files (preds_region_*_msfix.npz, eval_region_*_msfix.csv)
-# written by transfer_eval_region_fullpreds.py with MS_FIX=1; output names get _msfix. Persistence and nested only.
+# written by transfer_eval_region_fullpreds.py with MS_FIX=1; output names get _msfix. All comparisons except the share grids.
 MS_FIX = os.environ.get("MS_FIX", "0"); assert MS_FIX in ("0", "1"), MS_FIX
 IN_SFX = "_msfix" if MS_FIX == "1" else ""
 if MS_FIX == "1":
-    assert not DO_RAND and not DO_SHARE, "MS_FIX=1 is wired for persistence and nested only"
+    assert not DO_SHARE, "MS_FIX=1: the share grids were not rerun with the corrected feature"
     SFX = "_msfix" + SFX
+assert MS_FIX == "1" or not (DO_SRC or DO_HIST), "source and history baselines exist only for the corrected feature (MS_FIX=1)"
 OUT_CSV, OUT_NPZ = f"{O}/bootstrap_ci_{SIZE}_fullsrc_{UNIT}{SFX}.csv", f"{O}/bootstrap_ci_{SIZE}_fullsrc_{UNIT}{SFX}_draws.npz"
 assert not os.path.exists(OUT_CSV), f"refusing to overwrite {OUT_CSV}"
 
@@ -99,7 +102,7 @@ for rg in REGIONS:
     for sd in SEEDS:
         tag = f"{SIZE}_contrastive_e_fullsrc_loro_{rg}_s{sd}"
         z = np.load(f"{O}/preds_region_{tag}{IN_SFX}.npz", allow_pickle=True)
-        zr = np.load(f"{O}/preds_region_{tag}_rand.npz", allow_pickle=True) if DO_RAND else None
+        zr = np.load(f"{O}/preds_region_{tag}_rand{IN_SFX}.npz", allow_pickle=True) if DO_RAND else None
         gid = z["grid_id"].astype(np.int64); ym = np.asarray(z["year_month"]).astype(str)
         y = z["y"].astype(int)
         assert not pd.MultiIndex.from_arrays([gid, ym]).duplicated().any(), f"{tag}: duplicate keys"   # Codex 7, B04
@@ -130,6 +133,12 @@ for rg in REGIONS:
                     pr_rep = met[(met.model == m) & (np.isclose(met.share, sh)) & (met.draw == k)]["pr"]
                     assert len(pr_rep) == 1 and abs(average_precision_score(y, g[kk][pos]) - pr_rep.iloc[0]) < 1e-5, f"{rg} s{sd} {kk}"
                     arrays[(f"share_{m}_{sh:g}_{k}", sd)] = g[kk][pos]
+    for fname, keys in (("source", ("src_only", "src_local")), ("history", ("hist_base",))):   # 2026-12-20: one file per region, no seeds
+        if (fname == "source" and not DO_SRC) or (fname == "history" and not DO_HIST): continue
+        g = np.load(f"{O}/preds_{fname}_{rg}_msfix.npz", allow_pickle=True)
+        assert np.array_equal(g["grid_id"].astype(np.int64), ref[0]) and np.array_equal(np.asarray(g["year_month"]).astype(str), ref[1]), f"{rg}: {fname} rows differ"
+        assert np.array_equal(g["y"].astype(int), ref[2]), f"{rg}: {fname} labels differ"
+        for k in keys: arrays[(k, 0)] = g[k]
     pt = vt.reindex(pd.MultiIndex.from_arrays([ref[0], ref[1]])).to_numpy()
     assert not np.isnan(pt).any(), f"{rg}: month-t violence missing for some test rows"
     arrays[("persistence_t", 0)] = pt
@@ -156,6 +165,10 @@ def stats(rg, w):
     out["persistence"] = np.mean([ap[("emb_base", s)] for s in SEEDS]) - ap[("persistence_t", 0)]
     out["nested"] = np.mean([ap[("emb_base", s)] - ap[("base", s)] for s in SEEDS])
     if DO_RAND: out["random"] = np.mean([ap[("emb_base", s)] - ap[("rand_emb_base", s)] for s in SEEDS])
+    if DO_SRC:
+        out["src_only"] = np.mean([ap[("emb_base", s)] for s in SEEDS]) - ap[("src_only", 0)]    # every comparison here: base + embedding
+        out["src_local"] = np.mean([ap[("emb_base", s)] for s in SEEDS]) - ap[("src_local", 0)]  # minus the rival forecaster
+    if DO_HIST: out["history"] = np.mean([ap[("emb_base", s)] for s in SEEDS]) - ap[("hist_base", 0)]
     for shr in (SHARES if DO_SHARE else []):
         sh = [ap[(f"share_emb_base_{shr:g}_{k}", s)] - ap[(f"share_base_{shr:g}_{k}", s)] for s in SEEDS for k in DRAWS]
         out[f"share_{shr:g}"] = float(np.mean(sh))

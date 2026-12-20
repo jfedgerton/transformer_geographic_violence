@@ -2,7 +2,7 @@
 # run.sh -- the pipeline driver (replaces replication_v5/run_all.sh, _common.sh and the ten stage files).
 # Usage: bash pipeline/run.sh <stage> [<stage> ...] | all          DRY=1 bash pipeline/run.sh ... : check and print, submit nothing
 #   00 setup  01 build_panel  02 pretrain  03 frozen_eval  04 finetune_grids  05 bootstrap
-#   06 alerts  07 appendix  08 brazil  09 figures_tables
+#   06 alerts  07 appendix  08 brazil  09 figures_tables  10 msfix_transfer
 # Every job runs pipeline/tasks.sbatch with TASK=<name>; this file sets each job's resources and dependencies.
 # All checks for every requested stage run before the first sbatch; if any fails, nothing is submitted. Stages requested
 # together chain with afterok; a stage requested alone checks its inputs on disk instead.
@@ -376,13 +376,50 @@ run_09() {
 }
 
 # =====================================================================================================================
+# 10 msfix_transfer -- corrected months_since_last_event (MS_FIX=1; build_panel.py as run gave a quiet month right after
+# an event month the value 0) for the frozen evaluation, random-weight control, bootstraps and alert chain, then the
+# transfer analyses: source-region and matched-history baselines, embeddings, decomposition, probes, CKA.
+# Every output carries _msfix (or is new), so the as-run outputs of stages 03-06 are never touched. Written for a fresh
+# tree; on the 2026-12 tree the M/S/L msfix evals and bootstraps already exist and the remaining jobs were submitted one
+# by one with these same lines (see the project notes).
+# =====================================================================================================================
+pre_10() {
+  local S i
+  for S in $SIZES; do
+    for i in $(seq 0 17); do absent outputs/eval_region_$(tag $S $i)_msfix.csv outputs/eval_region_$(tag $S $i)_rand_msfix.csv; done
+    absent outputs/bootstrap_ci_${S}_fullsrc_{block5,cell}_msfix.csv outputs/bootstrap_ci_${S}_fullsrc_{block5,cell}_msfix_smoke.csv outputs/bootstrap_ci_${S}_fullsrc_{block5,cell}_msfix_rand.csv
+  done
+  for i in $(seq 0 17); do absent outputs/emb_region_$(tag M $i).npz outputs/emb_region_$(tag M $i)_rand.npz; done
+  for i in $(seq 0 5); do absent outputs/preds_source_${RGS[$i]}_msfix.npz outputs/preds_history_${RGS[$i]}_msfix.npz; done
+  absent outputs/alert_counts_persistence_M_fullsrc_msfix.csv outputs/bootstrap_ci_M_fullsrc_block5_msfix_xfer.csv outputs/transfer_decomp_M_msfix.csv
+}
+run_10() {
+  local S G="$CR_STD --gres=gpu:a100:1 --cpus-per-task=8 --mem=192G" C="$CR_BASIC --cpus-per-task=4"
+  declare -A E10 R10
+  for S in $SIZES; do
+    E10[$S]=$(job eval_msfix_$S tgv_fseval_msfix fseval_msfix_${S}_%A_%a $G --time=08:00:00 --array=0-17 $(dep $(ids ${PRE[$S]:-} $D_DATA)) --export=ALL,TASK=eval,SIZE=$S,MS_FIX=1)
+    R10[$S]=$(job rand_msfix_$S tgv_fsrand_msfix fsrand_msfix_${S}_%A_%a $G --time=08:00:00 --array=0-17 $(dep $(ids ${E10[$S]} ${EVAL[$S]:-})) --export=ALL,TASK=eval_rand,SIZE=$S,MS_FIX=1)
+    job boot_msfix_$S tgv_bootfs_msfix bootfs_msfix_${S}_%j $C --mem=96G --time=12:00:00 $(dep ${E10[$S]}) --export=ALL,TASK=boot_ci,BOOT_SIZE=$S,MS_FIX=1 >/dev/null
+    job bootrand_msfix_$S tgv_bootrand_msfix bootrand_msfix_${S}_%j $C --mem=96G --time=12:00:00 $(dep ${R10[$S]}) --export=ALL,TASK=boot_rand,BOOT_SIZE=$S,MS_FIX=1 >/dev/null
+  done
+  job alerts_msfix_M tgv_alerts_msfix alerts_msfix_M_%j $C --mem=96G --time=08:00:00 $(dep ${E10[M]}) --export=ALL,TASK=alert_chain,SIZE=M,MS_FIX=1,NE_ZIP=$ROOT/$NE_ZIP >/dev/null
+  local EM ER SB HB
+  EM=$(job emb_M tgv_emb emb_M_%A_%a $G --time=02:00:00 --array=0-17 $(dep $(ids ${PRE[M]:-} $D_DATA)) --export=ALL,TASK=emb,SIZE=M)
+  ER=$(job emb_rand_M tgv_emb emb_rand_M_%A_%a $G --time=02:00:00 --array=0-17 $(dep $(ids ${PRE[M]:-} $D_DATA)) --export=ALL,TASK=emb_rand,SIZE=M)
+  SB=$(job src_base tgv_srcbase srcbase_%A_%a $C --mem=128G --time=08:00:00 --array=0-5 $(dep ${E10[M]}) --export=ALL,TASK=src_base)
+  HB=$(job hist_base tgv_histbase histbase_%A_%a $C --mem=192G --time=24:00:00 --array=0-5 $(dep ${E10[M]}) --export=ALL,TASK=hist_base)
+  job boot_xfer tgv_bootxfer bootxfer_%j $C --mem=96G --time=12:00:00 $(dep $(ids $SB $HB)) --export=ALL,TASK=boot_xfer >/dev/null
+  job xfer_M tgv_xfer xfer_M_%j $C --mem=192G --time=12:00:00 $(dep $(ids ${E10[M]} $EM $ER)) --export=ALL,TASK=xfer,SIZE=M >/dev/null
+}
+
+# =====================================================================================================================
 # main
 # =====================================================================================================================
 main() {
-  local ALL="00 01 02 03 04 05 06 07 08 09" s
-  [ $# -ge 1 ] || { echo "usage: bash pipeline/run.sh {00..09|all} ..."; exit 2; }
+  local ALL="00 01 02 03 04 05 06 07 08 09 10" s
+  [ $# -ge 1 ] || { echo "usage: bash pipeline/run.sh {00..10|all} ..."; exit 2; }
   ARGS="$*"; [ "$ARGS" = all ] && ARGS="$ALL"
-  for s in $ARGS; do case "$s" in 00|01|02|03|04|05|06|07|08|09) RUN[$s]=1 ;; *) echo "unknown stage $s"; exit 2 ;; esac; done
+  for s in $ARGS; do case "$s" in 00|01|02|03|04|05|06|07|08|09|10) RUN[$s]=1 ;; *) echo "unknown stage $s"; exit 2 ;; esac; done
   echo "pipeline/run.sh $ARGS start $(date '+%F %T') DRY=$DRY" | tee "$LOG"
   trap 'rc=$?; ids=$(awk "/^SUBMIT /{print \$3}" "$LOG" | tr "\n" " "); if [ $rc -ne 0 ] && [ -n "$ids" ]; then echo "Jobs submitted before the failure. To cancel them: scancel $ids" | tee -a "$LOG" >&2; fi' EXIT
   # preflight: every check before any sbatch

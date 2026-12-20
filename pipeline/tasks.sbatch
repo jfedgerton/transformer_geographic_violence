@@ -365,6 +365,42 @@ br_desc)            # added 2026-11-06: outcome map and summary table for the fo
   Rscript $X/fig_brazil_deaths_map.R
   echo BRDESC_DONE ;;
 
+# ================= stage 10: corrected months_since + transfer analyses (2026-12-20) =================
+emb|emb_rand)       # embeddings only (EMB_ONLY=1), pretrained or random-weight encoder; array 0-17 = region x seed
+  module load anaconda
+  source venv/bin/activate
+  : "${SIZE:?set SIZE}"
+  RG=${RGS[$((i % 6))]}; SD=${SDS[$((i / 6))]}
+  if [ "$TASK" = emb ]; then RND=0; SFX=""; else RND=1; SFX=_rand; fi
+  export EVAL_TAG=${SIZE}_contrastive_e_fullsrc_loro_${RG}_s${SD} EVAL_REGION=${RG} VOCAB_REMAP=1 RANDOM_ENCODER=$RND EMB_ONLY=1 MS_FIX=0
+  test ! -e outputs/emb_region_${EVAL_TAG}${SFX}.npz || { echo "output exists, refusing to overwrite"; exit 1; }
+  md5sum $P/transfer_eval_region_fullpreds.py
+  python $P/transfer_eval_region_fullpreds.py
+  echo EMB_DONE_${EVAL_TAG}${SFX} ;;
+
+src_base|hist_base) # source-region and matched-history baselines (CPU); array 0-5 = region
+  module load anaconda
+  export EVAL_REGION=${RGS[$i]} MS_FIX=1
+  md5sum $P/msfix.py
+  if [ "$TASK" = src_base ]; then md5sum $P/source_baseline_fullsrc.py; venv/bin/python $P/source_baseline_fullsrc.py
+  else md5sum $P/history_baseline_fullsrc.py; venv/bin/python $P/history_baseline_fullsrc.py; fi
+  echo XBASE_DONE_${TASK}_${EVAL_REGION} ;;
+
+boot_xfer)          # intervals for src_only, src_local, history (M, corrected feature)
+  module load anaconda
+  export BOOT_SIZE=M MS_FIX=1 BOOT_COMPS=src_only,src_local,history
+  md5sum $P/bootstrap_ci_fullsrc.py
+  BOOT_B=1000 BOOT_UNIT=block5 BOOT_OUTSFX=_xfer venv/bin/python $P/bootstrap_ci_fullsrc.py
+  BOOT_B=1000 BOOT_UNIT=cell BOOT_OUTSFX=_xfer venv/bin/python $P/bootstrap_ci_fullsrc.py
+  echo BOOTXFER_DONE ;;
+
+xfer)               # transfer analyses 4-7 (decomposition, novelty, probes, CKA), CPU
+  module load anaconda
+  export SIZE=${SIZE:-M}
+  md5sum $P/transfer_analyses_fullsrc.py
+  venv/bin/python $P/transfer_analyses_fullsrc.py
+  echo XFER_DONE_${SIZE} ;;
+
 *) echo "unknown TASK=$TASK"; exit 1 ;;
 esac
 echo "[tasks.sbatch] TASK=$TASK done $(date '+%F %T')"

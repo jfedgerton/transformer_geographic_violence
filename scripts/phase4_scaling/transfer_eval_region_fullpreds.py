@@ -262,6 +262,30 @@ else:
     missing, unexpected = enc.load_state_dict(sd, strict=False)
 enc.eval()
 print(f"[model] loaded {CKPT}; missing={len(missing)} unexpected={len(unexpected)}", flush=True)
+# >>> EMB_ONLY (2026-12-20). EMB_ONLY=1 saves embeddings for the transfer analyses (transfer_analyses_fullsrc.py) and
+# exits before any forecaster is fit: Z for the held-out region's test cell-months (2022-01 on, the rows of
+# preds_region_*.npz) and Zc for a fixed sample of 20,000 test-period cell-months with events from all regions
+# (the same rows for every encoder, numpy seed 123). Output outputs/emb_region_{TAG}[_rand].npz; refuses to overwrite.
+if os.environ.get("EMB_ONLY", "0") == "1":
+    assert EVAL_REGION, "EMB_ONLY needs EVAL_REGION"
+    EOUT = f"{R}/outputs/emb_region_{TAG}" + ("_rand" if RANDOM_ENCODER else "") + ".npz"
+    assert not os.path.exists(EOUT), f"refusing to overwrite {EOUT}"
+    d = panel[panel["country"].isin(REGION_COUNTRIES) & panel["violence_next_month"].notna()].sort_values("year_month").reset_index(drop=True)
+    te = d["year_month"].to_numpy() >= TEST_START
+    Zt = extract(enc, d["event_sequence"].values[te], d["grid_id"].values[te])
+    es = panel["event_sequence"]
+    cand = np.flatnonzero((panel["year_month"].to_numpy() >= TEST_START) & es.notna().to_numpy() & (es.astype(str).to_numpy() != "[]"))
+    ci = np.sort(np.random.default_rng(123).choice(cand, size=min(20000, len(cand)), replace=False))
+    Zc = extract(enc, es.values[ci], panel["grid_id"].values[ci])
+    assert np.isfinite(Zt).all() and np.isfinite(Zc).all() and len(Zt) == int(te.sum())
+    np.savez_compressed(EOUT.replace(".npz", ".part.npz"), grid_id=d["grid_id"].to_numpy()[te],
+                        year_month=d["year_month"].astype(str).to_numpy()[te], Z=Zt.astype(np.float32),
+                        common_grid_id=panel["grid_id"].to_numpy()[ci], common_year_month=panel["year_month"].astype(str).to_numpy()[ci],
+                        Zc=Zc.astype(np.float32))
+    os.replace(EOUT.replace(".npz", ".part.npz"), EOUT)
+    print(f"[emb] saved {EOUT}: test rows={len(Zt):,} common rows={len(Zc):,}", flush=True)
+    sys.exit(0)
+# <<< EMB_ONLY
 
 rows = []
 
