@@ -378,17 +378,16 @@ emb|emb_rand)       # embeddings only (EMB_ONLY=1), pretrained or random-weight 
   python $P/transfer_eval_region_fullpreds.py
   echo EMB_DONE_${EVAL_TAG}${SFX} ;;
 
-src_base|hist_base) # source-region and matched-history baselines (CPU); array 0-5 = region
+src_base)           # source-region baseline (CPU); array 0-5 = region
   module load anaconda
   export EVAL_REGION=${RGS[$i]} MS_FIX=1
-  md5sum $P/msfix.py
-  if [ "$TASK" = src_base ]; then md5sum $P/source_baseline_fullsrc.py; venv/bin/python $P/source_baseline_fullsrc.py
-  else md5sum $P/history_baseline_fullsrc.py; venv/bin/python $P/history_baseline_fullsrc.py; fi
-  echo XBASE_DONE_${TASK}_${EVAL_REGION} ;;
+  md5sum $P/msfix.py $P/source_baseline_fullsrc.py
+  venv/bin/python $P/source_baseline_fullsrc.py
+  echo XBASE_DONE_src_base_${EVAL_REGION} ;;
 
-boot_xfer)          # intervals for src_only, src_local, history (M, corrected feature)
+boot_xfer)          # intervals for src_only, src_local (M, corrected feature)
   module load anaconda
-  export BOOT_SIZE=M MS_FIX=1 BOOT_COMPS=src_only,src_local,history
+  export BOOT_SIZE=M MS_FIX=1 BOOT_COMPS=src_only,src_local
   md5sum $P/bootstrap_ci_fullsrc.py
   BOOT_B=1000 BOOT_UNIT=block5 BOOT_OUTSFX=_xfer venv/bin/python $P/bootstrap_ci_fullsrc.py
   BOOT_B=1000 BOOT_UNIT=cell BOOT_OUTSFX=_xfer venv/bin/python $P/bootstrap_ci_fullsrc.py

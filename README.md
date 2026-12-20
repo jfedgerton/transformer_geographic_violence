@@ -46,9 +46,8 @@ data. No ACLED-trained checkpoint has been published. The public model is not th
 | Script | Question | Output |
 | --- | --- | --- |
 | `source_baseline_fullsrc.py` | Does XGBoost trained on the five source regions' labels (alone, or pooled with the held-out region's) match the embedding? | `preds_source_{region}_msfix.npz` |
-| `history_baseline_fullsrc.py` | Does the embedding beat the encoder's 12-month event history given as plain counts (event, sub-event and actor types, month offsets; actor names left out)? | `preds_history_{region}_msfix.npz` |
 | `transfer_eval_region_fullpreds.py` with `EMB_ONLY=1` | Saves embeddings (pretrained and random-weight) for the analyses below | `emb_region_{tag}[_rand].npz` |
 | `transfer_analyses_fullsrc.py` | Where the gain concentrates (decomposition), unseen-actor share vs gain, linear probes (pretrained vs random), CKA across encoders | `transfer_{decomp,novelty,probes,cka}_*.csv` |
-| `bootstrap_ci_fullsrc.py` (`BOOT_COMPS=src_only,src_local,history`) | Intervals for base + embedding minus each baseline | `bootstrap_ci_M_fullsrc_{unit}_msfix_xfer.csv` |
+| `bootstrap_ci_fullsrc.py` (`BOOT_COMPS=src_only,src_local`) | Intervals for base + embedding minus each source-region baseline | `bootstrap_ci_M_fullsrc_{unit}_msfix_xfer.csv` |
 
 Tests without data: `pipeline/tests/test_msfix_block.py`, `pipeline/tests/test_transfer_analyses.py`.

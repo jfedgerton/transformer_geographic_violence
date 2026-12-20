@@ -1,5 +1,4 @@
-"""Synthetic tests (no data) for the 2026-12-20 transfer-analysis code: msfix.apply_msfix, history_counts
-(history_baseline_fullsrc.py), parse and cka (transfer_analyses_fullsrc.py). Functions are taken from the scripts'
+"""Synthetic tests (no data) for the 2026-12-20 transfer-analysis code: msfix.apply_msfix, parse and cka (transfer_analyses_fullsrc.py). Functions are taken from the scripts'
 source with ast, so the scripts' top-level code (which reads Roar data) never runs."""
 import ast, os, sys, json
 import numpy as np, pandas as pd
@@ -32,19 +31,6 @@ bad = p.copy(); bad.loc[3, "all_count_roll1"] = 99
 try: apply_msfix(bad); raise SystemExit("roll1 mismatch not caught")
 except AssertionError as e: assert "all_count_roll1" in str(e)
 print("msfix ok")
-
-# ---- history_counts: counts per field, padding dropped, last 200 events kept ----
-ns = dict(np=np, json=json, COUNT_FIELDS=["event_type", "month_offset"], SIZES={"event_type": 4, "month_offset": 13},
-          FI={"event_type": 0, "month_offset": 6}, MAX_SEQ_LEN=200)
-funcs("history_baseline_fullsrc.py", {"history_counts"}, ns)
-ev = lambda et, mo: [et, 0, 0, 0, 0, 0, mo, 1, 1]
-seqs = [json.dumps([ev(2, 1), ev(2, 3), ev(3, 1)]), "[]", None, json.dumps([ev(1, 12)] * 250)]
-M, names = ns["history_counts"](seqs)
-assert M.shape == (4, 3 + 12 + 1) and len(names) == M.shape[1]
-assert M[0, names.index("h_event_type_2")] == 2 and M[0, names.index("h_event_type_3")] == 1
-assert M[0, names.index("h_month_offset_1")] == 2 and M[0, names.index("h_n_events")] == 3
-assert M[1].sum() == 0 and M[2].sum() == 0 and M[3, names.index("h_n_events")] == 200
-print("history_counts ok")
 
 # ---- parse: labels and unseen-actor share ----
 ns = funcs("transfer_analyses_fullsrc.py", {"parse"}, dict(np=np, json=json,
