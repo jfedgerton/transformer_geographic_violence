@@ -114,7 +114,7 @@ assert agree > 0.99, "y does not line up with next-month violent events"
 # ---- 4. write ----
 row = (d.grid_id - 1) // 720; col = (d.grid_id - 1) % 720          # PRIO-GRID gid -> 0.5-degree centroid
 d["lat"] = -90 + 0.5 * row + 0.25; d["lon"] = -180 + 0.5 * col + 0.25
-assert d.lat.between(43.5, 53).all() and d.lon.between(21.5, 41).all(), "cells fall outside Ukraine's bounding box"
+assert d.lat.between(43.0, 53).all() and d.lon.between(21.5, 41).all(), "cells fall outside Ukraine's bounding box"  # 43.0: one Black Sea cell (43.25N) is assigned to Ukraine
 cells_path = f"{a.out_dir}/ukraine_cells_f{chosen}{a.suffix}.csv"
 assert not os.path.exists(cells_path), f"refusing to overwrite {cells_path}"
 sel.to_csv(sel_path + ".part", index=False); os.replace(sel_path + ".part", sel_path)
