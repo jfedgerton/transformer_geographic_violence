@@ -6,7 +6,7 @@
 # Data are transcribed from the result files (see the data file's header comment and pipeline/README.md):
 #   a: outputs/bootstrap_ci_{S,M,L}_fullsrc_block5_msfix(_rand) -> pretrained minus random, incidence, B_temporal
 #   b: outputs/bootstrap_ft_fullsrc_M_full_block5.csv (as-run months_since; regenerate after the msfix FT rerun)
-#   c: _claude_scratch/onset_boot_post2020.csv (block5 columns; onset runs not yet in the pipeline)
+#   c: outputs/onset/onset_boot_post2020.csv (stage 11; block5 columns)
 #   d: outputs/crossdomain/xd_{s,m}_boot.csv, C1 nested, rand_emb_base vs emb_base, rel_reduction x 100, ci_2way
 # Panel letters in the data column `panel`: d->(a), a->(b), b->(c), c->(d) (historical labels).
 library(ggplot2)

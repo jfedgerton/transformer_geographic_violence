@@ -385,6 +385,34 @@ xfer)               # transfer analyses 4-7 (decomposition, novelty, probes, CKA
   venv/bin/python $P/transfer_analyses_fullsrc.py
   echo XFER_DONE_${SIZE} ;;
 
+# ================= stage 11: onset =================
+onset_scan)         # added 2026-12-22 (was _claude_scratch/onset_scan_v2.py): rule-based onset scan and onset_list.csv check, CPU
+  module load anaconda
+  md5sum scripts/onset/onset_scan.py scripts/onset/onset_list.csv
+  venv/bin/python scripts/onset/onset_scan.py --synthetic
+  venv/bin/python scripts/onset/onset_scan.py
+  echo ONSET_SCAN_DONE ;;
+
+onset_ft)           # added 2026-12-22 (was _claude_scratch/onset_ft2.sbatch): array 0-59, onset = i/12, k = KS[(i/3)%4], seed = SDS[i%3]
+  module load anaconda
+  source venv/bin/activate
+  KS=(1 3 6 12)
+  export ONSET_IDX=$((i / 12)) ONSET_K=${KS[$(((i / 3) % 4))]} EVAL_SEED=${SDS[$((i % 3))]}
+  export EVAL_REGION=$(python -c "import pandas as pd; print(pd.read_csv('scripts/onset/onset_list.csv').region[$ONSET_IDX])")
+  export GRID_SIZE=${GRID_SIZE:-M} GRID_ARM=finetune GRID_FT=full GRID_SHARES=1 GRID_DRAWS=0 VOCAB_REMAP=1 SMOKE=${SMOKE:-0}
+  export GRID_LRS=3e-5,1e-4,3e-4,1e-3 GRID_WDS=0,0.01 GRID_MAX_EP=50 GRID_PATIENCE=5 GRID_SWEEP=draw0 GRID_TARGET=incidence
+  unset GRID_ROOT
+  md5sum scripts/onset/onset_ft_fullsrc.py scripts/onset/onset_list.csv
+  echo "[task] $i SIZE=$GRID_SIZE IDX=$ONSET_IDX RG=$EVAL_REGION K=$ONSET_K SEED=$EVAL_SEED SMOKE=$SMOKE"
+  python scripts/onset/onset_ft_fullsrc.py
+  echo ONSET_DONE_${GRID_SIZE}_${ONSET_IDX}_k${ONSET_K}_s${EVAL_SEED} ;;
+
+onset_boot)         # added 2026-12-22 (was _claude_scratch/onset_boot.py, OB_MIN_YEAR=2021): cell and 5-degree block intervals, CPU
+  module load anaconda
+  md5sum scripts/onset/onset_boot.py scripts/onset/onset_list.csv
+  venv/bin/python scripts/onset/onset_boot.py
+  echo ONSET_BOOT_DONE ;;
+
 *) echo "unknown TASK=$TASK"; exit 1 ;;
 esac
 echo "[tasks.sbatch] TASK=$TASK done $(date '+%F %T')"

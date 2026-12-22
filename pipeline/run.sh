@@ -2,7 +2,7 @@
 # run.sh -- the pipeline driver (replaces replication_v5/run_all.sh, _common.sh and the ten stage files).
 # Usage: bash pipeline/run.sh <stage> [<stage> ...] | all          DRY=1 bash pipeline/run.sh ... : check and print, submit nothing
 #   00 setup  01 build_panel  02 pretrain  03 frozen_eval  04 finetune_grids  05 bootstrap
-#   06 alerts  07 appendix  08 brazil  09 figures_tables  10 msfix_transfer
+#   06 alerts  07 appendix  08 brazil  09 figures_tables  10 msfix_transfer  11 onset
 # Every job runs pipeline/tasks.sbatch with TASK=<name>; this file sets each job's resources and dependencies.
 # All checks for every requested stage run before the first sbatch; if any fails, nothing is submitted. Stages requested
 # together chain with afterok; a stage requested alone checks its inputs on disk instead.
@@ -409,13 +409,37 @@ run_10() {
 }
 
 # =====================================================================================================================
+# 11 onset -- fine-tuned vs scratch on the first k = 1, 3, 6, 12 months of the five reported war onsets (M encoders, full
+# fine-tuning, CPU). Onsets: scripts/onset/onset_list.csv = the four onsets of 2021 or later found by the scan rule
+# (onset_scan.py), plus Sudan 2023-04, chosen by hand before the rule (it fails the prior-violence test).
+# Added 2026-12-22. On the 2026-12 tree outputs/onset_ft already holds these runs (scratch jobs 58895578, 58906721).
+# =====================================================================================================================
+ONSETS="sudan ecuador_202203 myanmar_202103 ukraine_202202 iran_202209"   # key column of onset_list.csv, same order
+pre_11() {
+  local o k s
+  need scripts/onset/onset_list.csv data_raw/acled_full.csv
+  if ! on 01; then check_data; fi
+  if ! on 02; then check_encoders M; fi
+  absent outputs/onset/onset_scan.csv outputs/onset/onset_boot_post2020.csv
+  for o in $ONSETS; do for k in 1 3 6 12; do for s in 123 456 789; do
+    absent_glob "outputs/onset_ft/metrics_M_onset_${o}_k${k}_s${s}.*"
+  done; done; done
+}
+run_11() {
+  local SC FT
+  SC=$(job onset_scan tgv_onset_scan onset_scan_%j $CR_BASIC --cpus-per-task=4 --mem=96G --time=02:00:00 $(dep $(ids $D_DATA)) --export=ALL,TASK=onset_scan)
+  FT=$(job onset_ft tgv_onset_ft onset_ft_%A_%a $CR_BASIC --cpus-per-task=8 --mem=192G --time=12:00:00 --array=0-59%40 $(dep $(ids ${PRE[M]:-} $D_DATA $SC)) --export=ALL,TASK=onset_ft,GRID_SIZE=M)
+  job onset_boot tgv_onset_boot onset_boot_%j $CR_BASIC --cpus-per-task=4 --mem=64G --time=04:00:00 $(dep $FT) --export=ALL,TASK=onset_boot >/dev/null
+}
+
+# =====================================================================================================================
 # main
 # =====================================================================================================================
 main() {
-  local ALL="00 01 02 03 04 05 06 07 08 09 10" s
-  [ $# -ge 1 ] || { echo "usage: bash pipeline/run.sh {00..10|all} ..."; exit 2; }
+  local ALL="00 01 02 03 04 05 06 07 08 09 10 11" s
+  [ $# -ge 1 ] || { echo "usage: bash pipeline/run.sh {00..11|all} ..."; exit 2; }
   ARGS="$*"; [ "$ARGS" = all ] && ARGS="$ALL"
-  for s in $ARGS; do case "$s" in 00|01|02|03|04|05|06|07|08|09|10) RUN[$s]=1 ;; *) echo "unknown stage $s"; exit 2 ;; esac; done
+  for s in $ARGS; do case "$s" in 00|01|02|03|04|05|06|07|08|09|10|11) RUN[$s]=1 ;; *) echo "unknown stage $s"; exit 2 ;; esac; done
   echo "pipeline/run.sh $ARGS start $(date '+%F %T') DRY=$DRY" | tee "$LOG"
   trap 'rc=$?; ids=$(awk "/^SUBMIT /{print \$3}" "$LOG" | tr "\n" " "); if [ $rc -ne 0 ] && [ -n "$ids" ]; then echo "Jobs submitted before the failure. To cancel them: scancel $ids" | tee -a "$LOG" >&2; fi' EXIT
   # preflight: every check before any sbatch
