@@ -37,6 +37,12 @@ scripts/replication_v5/   code written for the package (figure and table generat
 | 09 figures_tables | all figures and LaTeX tables from the result files | Figs 3-6, 9, 10, 16-18; Tables 2, 4-8, 10-13, 15, 17-23 |
 | 10 msfix_transfer | corrected `months_since_last_event` (MS_FIX=1): frozen eval, random control, bootstraps, alert chain (outputs `_msfix`); transfer analyses: embeddings, decomposition, probes, CKA | corrected Sec 4.1 numbers; transfer section |
 
+Main results figure (standalone, not yet called by `run.sh`): `Rscript scripts/replication_v5/fig_results_main.R` writes
+`figures_tables/v5/fig_results_main.{png,pdf}` from `scripts/replication_v5/fig_results_main_data.csv`, a hand-transcribed
+copy of the estimates (provenance per panel in the script header). Panel (b) uses the as-run `months_since` fine-tuning
+bootstrap; panel (c) uses the post-2020 onset runs, which are still in `_claude_scratch/` on Roar. Needs ggplot2, dplyr,
+patchwork, RColorBrewer and viridisLite.
+
 Not generated (hand-made in the manuscript source): Figs 1, 2 and 7 (TikZ), Table 1 (design choices), Table 9 (ICD-10 mapping).
 
 ## Running
