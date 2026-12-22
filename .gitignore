@@ -43,3 +43,9 @@ venv/
 slurm-*.out
 __pycache__/
 *.zip
+
+# private notes, kept locally and never pushed
+private/
+
+# manuscript draft PDF, not for the public repo
+transformer_spatial_violence_transfer_learning.pdf
