@@ -385,6 +385,13 @@ xfer)               # transfer analyses 4-7 (decomposition, novelty, probes, CKA
   venv/bin/python $P/transfer_analyses_fullsrc.py
   echo XFER_DONE_${SIZE} ;;
 
+xfer_rand)          # added 2026-12-22 (was _claude_scratch/xfer_rand.py): parts 4 and 6 on pretrained minus random-weight encoder, CPU
+  module load anaconda
+  export SIZE=${SIZE:-M}
+  md5sum $P/transfer_rand_fullsrc.py
+  venv/bin/python $P/transfer_rand_fullsrc.py
+  echo XFER_RAND_DONE_${SIZE} ;;
+
 # ================= stage 11: onset =================
 onset_scan)         # added 2026-12-22 (was _claude_scratch/onset_scan_v2.py): rule-based onset scan and onset_list.csv check, CPU
   module load anaconda

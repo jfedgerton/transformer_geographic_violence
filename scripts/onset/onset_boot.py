@@ -6,8 +6,8 @@
 import os, sys, glob, re, numpy as np, pandas as pd
 from sklearn.metrics import average_precision_score
 R = os.environ.get("OB_ROOT", "/storage/group/LiberalArts/default/jfe4_collab/tensor_geographic_violence/conflict_forecast")
-B = int(os.environ.get("OB_B", "1000")); KS = [1, 3, 6, 12]; SEEDS = [123, 456, 789]; SIZE = "M"
-OUT = f"{R}/outputs/onset/" + os.environ.get("OB_OUT", "onset_boot_post2020.csv"); os.makedirs(os.path.dirname(OUT), exist_ok=True)
+B = int(os.environ.get("OB_B", "1000")); KS = [1, 3, 6, 12]; SEEDS = [123, 456, 789]; SIZE = os.environ.get("OB_SIZE", "M"); assert SIZE in ("S", "M", "L"), SIZE
+OUT = f"{R}/outputs/onset/" + os.environ.get("OB_OUT", "onset_boot_post2020.csv" if SIZE == "M" else f"onset_boot_post2020_{SIZE}.csv"); os.makedirs(os.path.dirname(OUT), exist_ok=True)
 assert not os.path.exists(OUT), f"refusing to overwrite {OUT}"
 L = pd.read_csv(f"{R}/scripts/onset/onset_list.csv")   # reported onsets, in the order of the original run (sets seed [123, wi, k])
 wars = [(r.label, r.key, int(r.onset[:4]), int(r.onset[5:7])) for r in L.itertuples()]

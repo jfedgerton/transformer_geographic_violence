@@ -378,7 +378,7 @@ run_09() {
 # =====================================================================================================================
 # 10 msfix_transfer -- corrected months_since_last_event (MS_FIX=1; build_panel.py as run gave a quiet month right after
 # an event month the value 0) for the frozen evaluation, random-weight control, bootstraps and alert chain, then the
-# transfer analyses: source-region baseline, embeddings, decomposition, probes, CKA.
+# transfer analyses: embeddings, decomposition, probes, CKA; decomposition and unseen actors on pretrained minus random (S, M).
 # Every output carries _msfix (or is new), so the as-run outputs of stages 03-06 are never touched. Written for a fresh
 # tree; on the 2026-12 tree the M/S/L msfix evals and bootstraps already exist and the remaining jobs were submitted one
 # by one with these same lines (see the project notes).
@@ -391,6 +391,7 @@ pre_10() {
   done
   for i in $(seq 0 17); do absent outputs/emb_region_$(tag M $i).npz outputs/emb_region_$(tag M $i)_rand.npz; done
   absent outputs/alert_counts_persistence_M_fullsrc_msfix.csv outputs/transfer_decomp_M_msfix.csv
+  absent outputs/transfer_{decomp,novelty}_{S,M}_rand_msfix.csv
 }
 run_10() {
   local S G="$CR_STD --gres=gpu:a100:1 --cpus-per-task=8 --mem=192G" C="$CR_BASIC --cpus-per-task=4"
@@ -406,6 +407,9 @@ run_10() {
   EM=$(job emb_M tgv_emb emb_M_%A_%a $G --time=02:00:00 --array=0-17 $(dep $(ids ${PRE[M]:-} $D_DATA)) --export=ALL,TASK=emb,SIZE=M)
   ER=$(job emb_rand_M tgv_emb emb_rand_M_%A_%a $G --time=02:00:00 --array=0-17 $(dep $(ids ${PRE[M]:-} $D_DATA)) --export=ALL,TASK=emb_rand,SIZE=M)
   job xfer_M tgv_xfer xfer_M_%j $C --mem=192G --time=12:00:00 $(dep $(ids ${E10[M]} $EM $ER)) --export=ALL,TASK=xfer,SIZE=M >/dev/null
+  for S in S M; do
+    job xfer_rand_$S tgv_xfer_rand xfer_rand_${S}_%j $C --mem=192G --time=12:00:00 $(dep $(ids ${E10[$S]} ${R10[$S]})) --export=ALL,TASK=xfer_rand,SIZE=$S >/dev/null
+  done
 }
 
 # =====================================================================================================================

@@ -35,7 +35,7 @@ scripts/replication_v5/   code written for the package (figure and table generat
 | 07 appendix | Ukraine (top-two and full arms), CES turnout, crime, dengue | Table 7, Figs 11-15, App D-F, Table 8, App Y |
 | 08 brazil | SIM mortality panels, M/S/L Brazil runs, bootstraps | Fig 6, Fig 16, Tables 10, 20, App B, T.3-T.4 |
 | 09 figures_tables | all figures and LaTeX tables from the result files | Figs 3-6, 9, 10, 16-18; Tables 2, 4-8, 10-13, 15, 17-23 |
-| 10 msfix_transfer | corrected `months_since_last_event` (MS_FIX=1): frozen eval, random control, bootstraps, alert chain (outputs `_msfix`); transfer analyses: embeddings, decomposition, probes, CKA | corrected Sec 4.1 numbers; transfer section |
+| 10 msfix_transfer | corrected `months_since_last_event` (MS_FIX=1): frozen eval, random control, bootstraps, alert chain (outputs `_msfix`); transfer analyses: embeddings, decomposition, probes, CKA; decomposition and unseen actors on pretrained minus random (S, M) | corrected Sec 4.1 numbers; transfer section |
 | 11 onset | rule-based onset scan; fine-tuned vs scratch on the first 1, 3, 6, 12 months of five war onsets (`scripts/onset/onset_list.csv`); cell and block intervals | results figure panel (c) |
 
 Main results figure (standalone, not yet called by `run.sh`): `Rscript scripts/replication_v5/fig_results_main.R` writes
