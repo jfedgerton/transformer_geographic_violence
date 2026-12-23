@@ -1,24 +1,33 @@
-# Main results figure (2x2): (a) pretrained vs random encoder, all local data, S/M/L;
-# (b) fine-tuned vs scratch by local data share (M); (c) fine-tuned vs scratch, post-2020 war onsets;
-# (d) Brazil homicide, pretrained vs random encoder, S/M/L by share.
-# Usage (repo root): Rscript scripts/replication_v5/fig_results_main.R \
-#   [scripts/replication_v5/fig_results_main_data.csv] [figures_tables/v5]
-# Data are transcribed from the result files (see the data file's header comment and pipeline/README.md):
+# Main results figure (2x2):
+#   (a) pretrained vs random encoder, all local data, S/M/L, with held-out region points;
+#   (b) fine-tuned vs scratch by share of local data, S/M/L, with region points;
+#   (c) fine-tuned vs scratch after post-2020 war onsets (rule-selected: UKR, MMR, ECU, IRN; ordered by mean gain), S/M/L by month;
+#   (d) Brazil homicide, pretrained vs random encoder, S/M/L by share of local data.
+# Usage (repo root): Rscript scripts/replication_v5/fig_results_main.R [data_dir] [out_dir]
+#   data_dir default scripts/replication_v5 (fig_results_main_data.csv, fig_results_main_ft_SML.csv, fig_results_main_onset_SML.csv)
+#   out_dir  default figures_tables/v5 -> fig_results_main.{png,pdf}
+# Data are transcribed from the result files (see each data file's header and pipeline/README.md):
 #   a: outputs/bootstrap_ci_{S,M,L}_fullsrc_block5_msfix(_rand) -> pretrained minus random, incidence, B_temporal
-#   b: outputs/bootstrap_ft_fullsrc_M_full_block5.csv (as-run months_since; regenerate after the msfix FT rerun)
-#   c: outputs/onset/onset_boot_post2020.csv (stage 11; block5 columns)
+#   b: outputs/bootstrap_ft_fullsrc_{S,M,L}_full_block5.csv (as-run months_since; regenerate after the msfix FT rerun)
+#   c: outputs/onset/onset_boot_post2020{,_S,_L}.csv (stage 11; block5 columns)
 #   d: outputs/crossdomain/xd_{s,m}_boot.csv, C1 nested, rand_emb_base vs emb_base, rel_reduction x 100, ci_2way
-# Panel letters in the data column `panel`: d->(a), a->(b), b->(c), c->(d) (historical labels).
+# Panel letters in fig_results_main_data.csv `panel`: d->(a), c->(d) (historical labels; its a/b rows are superseded by the S/M/L files).
+SHOW_REGIONS_B <- TRUE
 library(ggplot2)
 library(dplyr)
 library(patchwork)
 
 args <- commandArgs(trailingOnly = TRUE)
-data_csv <- if (length(args) >= 1) args[1] else "scripts/replication_v5/fig_results_main_data.csv"
+data_dir <- if (length(args) >= 1) args[1] else "scripts/replication_v5"
 out_dir  <- if (length(args) >= 2) args[2] else "figures_tables/v5"
-stopifnot(file.exists(data_csv))
+f_main  <- file.path(data_dir, "fig_results_main_data.csv")
+f_ft    <- file.path(data_dir, "fig_results_main_ft_SML.csv")
+f_onset <- file.path(data_dir, "fig_results_main_onset_SML.csv")
+stopifnot(file.exists(f_main), file.exists(f_ft), file.exists(f_onset))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-d <- read.csv(data_csv, stringsAsFactors = FALSE, comment.char = "#")
+OUT_STEM <- file.path(out_dir, "fig_results_main")
+
+d <- read.csv(f_main, stringsAsFactors = FALSE, comment.char = "#")
 stopifnot(nrow(d) == 105, setequal(unique(d$panel), c("a", "b", "c", "d")))
 
 reg_lab <- c(africa = "Africa", americas = "Americas", asia_pacific = "Asia-Pacific",
@@ -59,20 +68,48 @@ region_panel <- function(p, xlevels, xlabels, strip) {
                position = position_jitter(width = 0.12, height = 0, seed = 123)) +
     geom_errorbar(data = pooled, aes(x_f, ymin = lo95, ymax = hi95), width = 0.15, linewidth = 1.2) +
     geom_point(data = pooled, aes(x_f, estimate), size = 3.2) +
-    scale_colour_manual(values = reg_cols, limits = reg_lab, name = "Held-out region") +
-    scale_shape_manual(values = reg_shapes, limits = reg_lab, name = "Held-out region") +
+    scale_colour_manual(values = reg_cols, limits = reg_lab, name = "Held-out\nregion") +
+    scale_shape_manual(values = reg_shapes, limits = reg_lab, name = "Held-out\nregion") +
 
-    guides(colour = guide_legend(nrow = 1), shape = guide_legend(nrow = 1)) +
+    guides(colour = guide_legend(nrow = 2), shape = guide_legend(nrow = 2)) +
     facet_wrap(~strip) + labs(x = NULL, y = "\u0394 PR-AUC") + base_theme
 }
 
 p_a <- region_panel("d", c("S", "M", "L"),
                     c("Small\nencoder", "Medium\nencoder", "Large\nencoder"),
                     "(a) Pretrained vs. random encoder, all local data")
-p_b <- region_panel("a", c("0.25%", "0.5%", "0.75%", "1%", "2.5%", "5%", "10%"),
-                    c("0.25%", "0.5%", "0.75%", "1%", "2.5%", "5%", "10%"),
-                    "(b) Fine-tuned vs. scratch, by share of local data") +
-  labs(y = NULL)
+# ---- (b): S/M/L fine-tuned vs scratch by share (pooled; region points optional) ----
+ft <- read.csv(f_ft, stringsAsFactors = FALSE, comment.char = "#")
+shares <- c("0.25%", "0.5%", "0.75%", "1%", "2.5%", "5%", "10%")
+size_lab <- c(S = "Small", M = "Medium", L = "Large")
+size_off <- c(S = -0.25, M = 0, L = 0.25)
+size_grey <- setNames(c("grey65", "grey40", "black"), size_lab)
+size_shp  <- setNames(c(15, 17, 16), size_lab)
+ft <- ft %>% mutate(xi = match(x, shares) + size_off[size],
+                    size_f = factor(size_lab[size], levels = size_lab),
+                    strip = "(b) Fine-tuned vs. scratch, by share of local data")
+stopifnot(!any(is.na(ft$xi)), nrow(ft) == 147, sum(ft$unit == "ALL") == 21)
+ft_pool <- filter(ft, unit == "ALL")
+ft_reg  <- filter(ft, unit != "ALL") %>% mutate(unit_lab = factor(reg_lab[unit], levels = reg_lab))
+p_b <- ggplot() + zero
+if (SHOW_REGIONS_B) {
+  p_b <- p_b + geom_point(data = ft_reg, aes(xi, estimate, colour = unit_lab, shape = unit_lab),
+                          size = 1.5, stroke = 0.5, alpha = 0.45,
+                          position = position_jitter(width = 0.05, height = 0, seed = 123)) +
+    scale_colour_manual(values = reg_cols, limits = reg_lab, name = "Held-out\nregion") +
+    scale_shape_manual(values = reg_shapes, limits = reg_lab, name = "Held-out\nregion")
+}
+pcol <- unname(size_grey[as.character(ft_pool$size_f)]); pshp <- unname(size_shp[as.character(ft_pool$size_f)])
+p_b <- p_b +
+  geom_errorbar(data = ft_pool, aes(xi, ymin = lo95, ymax = hi95), width = 0.1, linewidth = 1.2, colour = pcol) +
+  geom_point(data = ft_pool, aes(xi, estimate), size = 3.2, colour = pcol, shape = pshp) +
+  scale_x_continuous(breaks = seq_along(shares), labels = shares) +
+  facet_wrap(~strip) + labs(x = NULL, y = NULL) + base_theme
+# size legend for (b), taken from a legend-only plot
+leg_b <- get_legend(ggplot(ft_pool, aes(xi, estimate, colour = size_f, shape = size_f)) + geom_point(size = 3.2) +
+  geom_errorbar(aes(ymin = lo95, ymax = hi95), width = 0) +
+  scale_colour_manual(values = size_grey, name = "Encoder") + scale_shape_manual(values = size_shp, name = "Encoder") +
+  base_theme + guides(colour = guide_legend(nrow = 1), shape = guide_legend(nrow = 1)))
 leg_row1 <- get_legend(p_a)
 
 # ================= Row 2 left: (c) wars ========================================
@@ -86,14 +123,30 @@ k_lab <- c("1" = "1 month", "3" = "3 months", "6" = "6 months", "12" = "12 month
 dc <- d %>% filter(panel == "b") %>%
   mutate(war_f = factor(war_lab[unit], levels = war_lab),
          k_f = factor(k_lab[x], levels = k_lab),
-         strip = "(c) Fine-tuned vs. scratch, first months of post-2020 wars")
+         strip = "(c) Fine-tuned vs. scratch, post-2020 war onsets")
 pdg <- position_dodge(width = 0.7)
-p_c <- ggplot(dc, aes(war_f, estimate, colour = k_f, shape = k_f)) + zero +
-  geom_errorbar(aes(ymin = lo95, ymax = hi95), width = 0, linewidth = 1.3, position = pdg) +
-  geom_point(size = 3, position = pdg) +
-  scale_colour_manual(values = war_cols, name = "War data used") +
-  scale_shape_manual(values = c(16, 17, 15, 18), name = "War data used") +
-  facet_wrap(~strip) + labs(x = NULL, y = "\u0394 PR-AUC") + base_theme
+# (c) S/M/L lines across months of war data; wars as rows, labels on the left
+oc <- read.csv(f_onset, stringsAsFactors = FALSE, comment.char = "#")
+stopifnot(nrow(oc) == 60)
+oc <- oc[oc$war != "Sudan 2023", ]   # main text: rule-selected onsets only; Sudan (hand-picked) in the appendix
+stopifnot(nrow(oc) == 48)
+wars_c <- c("Ukraine 2022", "Myanmar 2021", "Ecuador 2022", "Iran 2022")   # ordered by mean gain across sizes and months, largest first
+iso_c <- c("Myanmar 2021" = "MMR 2021", "Ecuador 2022" = "ECU 2022", "Ukraine 2022" = "UKR 2022", "Iran 2022" = "IRN 2022", "Sudan 2023" = "SDN 2023")
+oc <- oc %>% mutate(size_f = factor(size_lab[size], levels = size_lab),
+                    war_f = factor(iso_c[war], levels = iso_c[wars_c]),
+                    strip = "(c) Fine-tuned vs. scratch, post-2020 war onsets")
+p_c <- ggplot(oc, aes(factor(k, levels = c(1, 3, 6, 12)), estimate, colour = size_f, shape = size_f)) + zero +
+  geom_errorbar(aes(ymin = lo95, ymax = hi95), width = 0, linewidth = 1.3, position = position_dodge(width = 0.65)) +
+  geom_point(size = 3.2, position = position_dodge(width = 0.65)) +
+  scale_x_discrete() +
+  scale_y_continuous(breaks = c(-0.2, 0, 0.2)) +
+  scale_colour_manual(values = size_grey, name = "Encoder") +
+  scale_shape_manual(values = size_shp, name = "Encoder") +
+  facet_grid(war_f ~ strip) +
+  labs(x = "Months", y = "\u0394 PR-AUC") + base_theme +
+  theme(strip.text.y.right = element_text(angle = -90, size = 12, hjust = 0.5, vjust = 0.5, margin = margin(2, 3, 2, 3)),
+        panel.spacing.y = unit(0.3, "lines"), legend.key.width = unit(2.2, "lines"),
+        axis.text.y = element_text(size = 10))
 
 # ================= Row 2 right: (d) Brazil, size on x, share as colour =======
 share_lev <- c("0.25%", "1%", "5%", "10%", "100%")
@@ -116,16 +169,17 @@ leg_d <- get_legend(p_d)
 
 # ================= assemble: 2 x 2 grid, legends in their own rows =============
 nl <- theme(legend.position = "none")
+legs_top <- wrap_elements(full = (wrap_elements(full = leg_row1) | wrap_elements(full = leg_b)) + plot_layout(widths = c(1.55, 1)))
 fig <- (p_a + nl) + (p_b + nl) +
-  wrap_elements(full = leg_row1) +
+  legs_top +
   (p_c + nl) + (p_d + nl) +
   wrap_elements(full = leg_c) + wrap_elements(full = leg_d) +
   plot_layout(design = "AB\nCC\nDE\nFG", widths = c(1, 1),
-              heights = c(1, 0.08, 1, 0.08)) +
+              heights = c(1, 0.08, 1.1, 0.08)) +
   plot_annotation(caption = paste0(
-    "(a) and (b): black point and bar are the pooled estimate with a 95% interval from a 5\u00b0-block bootstrap; ",
-    "coloured points are region averages over seeds.\n",
+    "(a): black point and bar are the pooled estimate with a 95% interval from a 5\u00b0-block bootstrap; coloured points are region averages over seeds.\n",
+    "(b): pooled estimate per encoder (grey to black) with 95% block intervals", if (SHOW_REGIONS_B) "; pale coloured points are region averages, placed beside the encoder they belong to (S left, M centre, L right)" else "", ".\n",
     "(c) and (d): estimates with 95% 5\u00b0-block bootstrap intervals."),
     theme = theme(plot.caption = element_text(size = 11, hjust = 0)))
-ggsave(file.path(out_dir, "fig_results_main.png"), fig, width = 15, height = 11.5, dpi = 200)
-ggsave(file.path(out_dir, "fig_results_main.pdf"), fig, width = 15, height = 11.5, device = cairo_pdf)
+ggsave(paste0(OUT_STEM, ".png"), fig, width = 15, height = 13.5, dpi = 200)
+ggsave(paste0(OUT_STEM, ".pdf"), fig, width = 15, height = 13.5, device = cairo_pdf)

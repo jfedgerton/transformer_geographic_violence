@@ -39,9 +39,12 @@ scripts/replication_v5/   code written for the package (figure and table generat
 | 11 onset | rule-based onset scan; fine-tuned vs scratch on the first 1, 3, 6, 12 months of five war onsets (`scripts/onset/onset_list.csv`); cell and block intervals | results figure panel (c) |
 
 Main results figure (standalone, not yet called by `run.sh`): `Rscript scripts/replication_v5/fig_results_main.R` writes
-`figures_tables/v5/fig_results_main.{png,pdf}` from `scripts/replication_v5/fig_results_main_data.csv`, a hand-transcribed
-copy of the estimates (provenance per panel in the script header). Panel (b) uses the as-run `months_since` fine-tuning
-bootstrap; panel (c) uses `outputs/onset/onset_boot_post2020.csv` (stage 11). Needs ggplot2, dplyr,
+`figures_tables/v5/fig_results_main.{png,pdf}` from three hand-transcribed copies of the estimates in `scripts/replication_v5/`
+(provenance per panel in the script header and each file's header): `fig_results_main_data.csv` (panels a and d),
+`fig_results_main_ft_SML.csv` (panel b, S/M/L; as-run `months_since` fine-tuning bootstrap) and
+`fig_results_main_onset_SML.csv` (panel c, S/M/L; `outputs/onset/onset_boot_post2020{,_S,_L}.csv`, stage 11). Panel (c) shows the
+four rule-selected onsets; `Rscript scripts/replication_v5/fig_onset_sudan_appendix.R` writes the Sudan 2023 appendix figure
+(hand-picked before the rule) to `figures_tables/v5/fig_onset_sudan_appendix.{png,pdf}`. Needs ggplot2, dplyr,
 patchwork, RColorBrewer and viridisLite.
 
 Not generated (hand-made in the manuscript source): Figs 1, 2 and 7 (TikZ), Table 1 (design choices), Table 9 (ICD-10 mapping).
